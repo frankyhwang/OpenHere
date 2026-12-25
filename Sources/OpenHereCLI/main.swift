@@ -69,7 +69,7 @@ struct OpenHereCLI {
           openhere rex-mode [mode]         Show or set Rex launch mode (app_native | new_session | new_window)
           openhere toolbar-mode [mode]     Show or set Finder toolbar click mode (direct | menu)
           openhere language [lang]         Show or set UI language (system | en | zh-Hans)
-          openhere autostart [on|off]      Show or toggle Launch at Login (LaunchAgent)
+          openhere autostart [on|off]      Show or toggle Launch at Login (System Settings → Open at Login)
           openhere open [path] [--with id] Open a folder/file (default: current directory) with a launcher
           openhere settings                Open the OpenHere Settings window
           openhere version                 Print version
@@ -318,11 +318,10 @@ struct OpenHereCLI {
 
     static func cmdAutostart(_ args: [String]) -> Int32 {
         var config = ConfigStore.shared.loadConfig()
-        let plistURL = LaunchAgentManager.plistURL()
         guard let raw = args.first else {
-            let installed = LaunchAgentManager.isEnabled(plistURL: plistURL)
-            print("Launch at login (config):      \(config.launchAtLogin ? "on" : "off")")
-            print("LaunchAgent plist installed:   \(installed ? "yes (\(plistURL.path))" : "no")")
+            let status = LaunchAgentManager.currentStatus()
+            print("Launch at login (System Settings): \(status.displayLabel)")
+            print("Launch at login (config):          \(config.launchAtLogin ? "on" : "off")")
             print("Usage: openhere autostart [on | off]")
             return 0
         }
@@ -343,16 +342,16 @@ struct OpenHereCLI {
         do {
             try LaunchAgentManager.setEnabled(enable)
         } catch {
-            fputs("Failed to update LaunchAgent: \(error.localizedDescription)\n", stderr)
+            fputs("Failed to update Login Item: \(error.localizedDescription)\n", stderr)
             return 1
         }
         if let url = OpenHereAction.refresh.toURL() {
             _ = runShell("/usr/bin/open", ["-g", url.absoluteString])
         }
         if enable {
-            print("Launch at login enabled (\(plistURL.path)).")
+            print("Launch at login enabled (System Settings → General → Login Items & Extensions → Open at Login).")
         } else {
-            print("Launch at login disabled (removed \(plistURL.path)).")
+            print("Launch at login disabled (removed from Open at Login).")
         }
         return 0
     }
@@ -490,7 +489,7 @@ struct OpenHereCLI {
         if enabled {
             print("OpenHere \(OpenHereConstants.version) is installed at \(targetAppURL.path) and enabled!")
             if config.launchAtLogin {
-                print("Launch at login is enabled (\(LaunchAgentManager.plistURL().path)).")
+                print("Launch at login is enabled (System Settings → General → Login Items & Extensions → Open at Login).")
             }
             print("Right-click inside Finder or add OpenHere via View → Customize Toolbar.")
             return 0
@@ -508,7 +507,7 @@ struct OpenHereCLI {
         _ = runShell("/usr/bin/pluginkit", ["-r", extPath])
         _ = runShell("/usr/bin/pkill", ["-f", "OpenHereExtension.appex"])
         _ = runShell("/usr/bin/pkill", ["-x", "OpenHere"])
-        try? LaunchAgentManager.setEnabled(false)
+        try? LaunchAgentManager.setEnabled(false, appPath: installedAppURL.path)
         if fm.fileExists(atPath: installedAppURL.path) {
             _ = runShell(lsregister, ["-u", installedAppURL.path])
             try? fm.removeItem(at: installedAppURL)
@@ -523,13 +522,22 @@ struct OpenHereCLI {
         let plugin = runShellCapture("/usr/bin/pluginkit", ["-m", "-v", "-i", OpenHereConstants.extensionBundleID])
         let enabled = plugin.contains("+") && plugin.contains(OpenHereConstants.extensionBundleID)
         let defTerm = BuiltinRegistry.effectiveDefaultTerminal(config: config, detected: detected)
-        let autostart = LaunchAgentManager.isEnabled()
+        let loginItemStatus = LaunchAgentManager.currentStatus()
+        let loginItemText: String
+        switch loginItemStatus {
+        case .enabled:
+            loginItemText = "YES (System Settings → Open at Login)"
+        case .requiresApproval:
+            loginItemText = "PENDING (requires approval in System Settings)"
+        case .notRegistered, .notFound, .unavailable:
+            loginItemText = "NO"
+        }
 
         print("OpenHere Doctor (v\(OpenHereConstants.version))")
         print("────────────────────────────────────────")
         print("macOS:              \(ProcessInfo.processInfo.operatingSystemVersionString)")
         print("Extension enabled:  \(enabled ? "YES (+)" : "NO")")
-        print("Launch at login:    \(autostart ? "YES (\(LaunchAgentManager.plistURL().path))" : "NO")")
+        print("Launch at login:    \(loginItemText)")
         print("Default terminal:   \(defTerm.map { "\($0.launcher.name) (\($0.id))" } ?? "none")")
         print("Rex launch mode:    \(config.rexLaunchMode.rawValue)")
         print("Toolbar click mode: \(config.toolbarClickMode.rawValue)")

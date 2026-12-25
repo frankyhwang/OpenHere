@@ -9,7 +9,8 @@ final class SettingsViewModel: ObservableObject {
     @Published var statusNote: String?
 
     init() {
-        let cfg = ConfigStore.shared.loadConfig()
+        var cfg = ConfigStore.shared.loadConfig()
+        Self.syncLaunchAtLoginFromSystem(&cfg)
         self.config = cfg
         self.detected = ConfigStore.shared.refreshDetectedLaunchers(config: cfg)
         refreshExtensionStatus()
@@ -22,9 +23,34 @@ final class SettingsViewModel: ObservableObject {
     }
 
     func refresh() {
-        config = ConfigStore.shared.loadConfig()
+        var cfg = ConfigStore.shared.loadConfig()
+        Self.syncLaunchAtLoginFromSystem(&cfg)
+        config = cfg
         detected = ConfigStore.shared.refreshDetectedLaunchers(config: config)
         refreshExtensionStatus()
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        do {
+            try LaunchAgentManager.setEnabled(enabled)
+            let live = LaunchAgentManager.currentStatus()
+            config.launchAtLogin = live == .unavailable ? enabled : live.isEnabled
+        } catch {
+            config.launchAtLogin = LaunchAgentManager.isEnabled()
+        }
+        save()
+    }
+
+    private static func syncLaunchAtLoginFromSystem(_ cfg: inout OpenHereConfig) {
+        let live = LaunchAgentManager.currentStatus()
+        switch live {
+        case .enabled:
+            cfg.launchAtLogin = true
+        case .notRegistered, .requiresApproval:
+            cfg.launchAtLogin = false
+        case .notFound, .unavailable:
+            break
+        }
     }
 
     func toggleLauncher(_ id: String, enabled: Bool) {
@@ -263,10 +289,7 @@ struct SettingsView: View {
 
                 Toggle(L10n.toggleLaunchAtLogin(lang), isOn: Binding(
                     get: { vm.config.launchAtLogin },
-                    set: {
-                        vm.config.launchAtLogin = $0
-                        vm.save()
-                    }
+                    set: { vm.setLaunchAtLogin($0) }
                 ))
 
                 Toggle(L10n.toggleShowInMenuBar(lang), isOn: Binding(

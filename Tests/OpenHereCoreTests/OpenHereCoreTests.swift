@@ -320,31 +320,29 @@ final class OpenHereCoreTests: XCTestCase {
         XCTAssertEqual(RexLaunchMode.appNative.localizedName(for: .chineseSimplified), "Rex 原生打开 (推荐)")
     }
 
-    func testLaunchAgentManagerEnableAndDisable() throws {
+    func testLaunchAgentManagerLegacyCleanupAndHelpers() throws {
         let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         let plistURL = tempDir.appendingPathComponent("Library/LaunchAgents/dev.openhere.app.plist")
         defer { try? FileManager.default.removeItem(at: tempDir) }
 
-        XCTAssertFalse(LaunchAgentManager.isEnabled(plistURL: plistURL))
+        XCTAssertFalse(LaunchAgentManager.hasLegacyPlist(plistURL: plistURL))
+        try FileManager.default.createDirectory(at: plistURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("legacy".utf8).write(to: plistURL)
+        XCTAssertTrue(LaunchAgentManager.hasLegacyPlist(plistURL: plistURL))
 
-        try LaunchAgentManager.setEnabled(
-            true,
-            appPath: "/Users/test/Applications/OpenHere.app",
-            plistURL: plistURL
+        try LaunchAgentManager.removeLegacyPlist(plistURL: plistURL)
+        XCTAssertFalse(LaunchAgentManager.hasLegacyPlist(plistURL: plistURL))
+
+        XCTAssertEqual(
+            LaunchAgentManager.appExecutablePath(preferredPath: "/Users/test/Applications/OpenHere.app"),
+            "/Users/test/Applications/OpenHere.app/Contents/MacOS/OpenHere"
         )
-        XCTAssertTrue(LaunchAgentManager.isEnabled(plistURL: plistURL))
-
-        let data = try Data(contentsOf: plistURL)
-        let dict = try XCTUnwrap(
-            PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any]
+        XCTAssertTrue(LoginItemStatus.enabled.isEnabled)
+        XCTAssertFalse(LoginItemStatus.notRegistered.isEnabled)
+        XCTAssertFalse(LoginItemStatus.requiresApproval.isEnabled)
+        XCTAssertEqual(
+            LaunchAgentManager.currentStatus(appPath: "/nonexistent/OpenHere.app"),
+            .unavailable
         )
-        XCTAssertEqual(dict["Label"] as? String, "dev.openhere.app")
-        XCTAssertEqual(dict["ProgramArguments"] as? [String], ["/usr/bin/open", "-g", "/Users/test/Applications/OpenHere.app"])
-        XCTAssertEqual(dict["RunAtLoad"] as? Bool, true)
-        XCTAssertEqual(dict["LimitLoadToSessionType"] as? String, "Aqua")
-
-        try LaunchAgentManager.setEnabled(false, plistURL: plistURL)
-        XCTAssertFalse(LaunchAgentManager.isEnabled(plistURL: plistURL))
-        XCTAssertFalse(FileManager.default.fileExists(atPath: plistURL.path))
     }
 }

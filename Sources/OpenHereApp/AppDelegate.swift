@@ -29,6 +29,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var lastAutoScanAt: Date = .distantPast
 
     static func main() {
+        if let flagIndex = CommandLine.arguments.firstIndex(of: LaunchAgentManager.helperFlag),
+           flagIndex + 1 < CommandLine.arguments.count {
+            let cmd = CommandLine.arguments[flagIndex + 1]
+            Foundation.exit(LaunchAgentManager.handleAppHelperCommand(cmd))
+        }
+
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
@@ -47,13 +53,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let config = ConfigStore.shared.loadConfig()
+        var config = ConfigStore.shared.loadConfig()
+        reconcileLaunchAtLoginOnStartup(&config)
         ConfigStore.shared.saveConfig(config)
         ConfigStore.shared.refreshDetectedLaunchers(config: config)
 
         applyMenuBarSetting(config)
         applyGlobalHotKeySetting(config)
-        applyLaunchAtLoginSetting(config)
 
         NotificationCenter.default.addObserver(
             self,
@@ -133,12 +139,32 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = ConfigStore.shared.loadConfig()
         applyMenuBarSetting(config)
         applyGlobalHotKeySetting(config)
-        applyLaunchAtLoginSetting(config)
         settingsWindow?.title = L10n.settingsWindowTitle(config.language)
     }
 
-    private func applyLaunchAtLoginSetting(_ config: OpenHereConfig) {
-        try? LaunchAgentManager.setEnabled(config.launchAtLogin)
+    private func reconcileLaunchAtLoginOnStartup(_ config: inout OpenHereConfig) {
+        let hadLegacy = LaunchAgentManager.hasLegacyPlist()
+        if hadLegacy {
+            try? LaunchAgentManager.removeLegacyPlist()
+            if config.launchAtLogin {
+                try? LaunchAgentManager.setEnabled(true)
+            }
+            return
+        }
+
+        let liveStatus = LaunchAgentManager.currentStatus()
+        switch liveStatus {
+        case .notFound:
+            if config.launchAtLogin {
+                try? LaunchAgentManager.setEnabled(true)
+            }
+        case .enabled:
+            config.launchAtLogin = true
+        case .notRegistered, .requiresApproval:
+            config.launchAtLogin = false
+        case .unavailable:
+            break
+        }
     }
 
     // MARK: - Menu Bar

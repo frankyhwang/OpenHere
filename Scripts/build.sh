@@ -67,7 +67,7 @@ swiftc -O \
   -L "$OUT_DIR/obj" \
   -lOpenHereCore \
   -parse-as-library \
-  -framework AppKit -framework SwiftUI -framework Carbon \
+  -framework AppKit -framework SwiftUI -framework Carbon -framework ServiceManagement \
   -o "$APP_MACOS/OpenHere" \
   "$ROOT_DIR/Sources/OpenHereApp/LauncherExecutor.swift" \
   "$ROOT_DIR/Sources/OpenHereApp/NewFileSheet.swift" \
@@ -83,7 +83,7 @@ swiftc -O \
   -lOpenHereCore \
   -application-extension \
   -parse-as-library \
-  -framework AppKit -framework FinderSync \
+  -framework AppKit -framework FinderSync -framework ServiceManagement \
   -Xlinker -e -Xlinker _NSExtensionMain \
   -o "$EXT_MACOS/OpenHereExtension" \
   "$ROOT_DIR/Sources/OpenHereExtension/FinderSync.swift"
@@ -95,7 +95,7 @@ swiftc -O \
   -I "$OUT_DIR/obj" \
   -L "$OUT_DIR/obj" \
   -lOpenHereCore \
-  -framework AppKit \
+  -framework AppKit -framework ServiceManagement \
   -o "$OUT_DIR/bin/openhere" \
   "$ROOT_DIR/Sources/OpenHereCLI/main.swift"
 
