@@ -1,8 +1,8 @@
 class Openhere < Formula
   desc "Modern macOS Finder launcher for terminals, editors, and CLI AI agents"
   homepage "https://github.com/frankyhwang/OpenHere"
-  url "https://github.com/frankyhwang/OpenHere/archive/refs/tags/v0.1.0.tar.gz"
-  sha256 "02c0f76c705e5c89d6b6d8848fcc0cddba896a1b9f29009996f2845d75b2c8f2"
+  url "https://github.com/frankyhwang/OpenHere/archive/refs/tags/v0.1.1.tar.gz"
+  sha256 "PENDING_V0_1_1_SHA256"
   license "MIT"
 
   depends_on :macos
@@ -15,15 +15,17 @@ class Openhere < Formula
 
   def caveats
     <<~EOS
-      To register and enable OpenHere in Finder:
-        cp -R #{opt_prefix}/OpenHere.app ~/Applications/OpenHere.app
-        openhere enable ~/Applications/OpenHere.app
+      To install OpenHere.app into ~/Applications and enable the Finder extension:
+        openhere enable
 
-      To add the Finder toolbar icon:
+      To add the Finder toolbar button:
         Finder → View → Customize Toolbar… → drag OpenHere onto the toolbar.
 
-      To open settings:
-        openhere settings
+      To upgrade later:
+        brew update && brew upgrade openhere && openhere enable
+
+      Before uninstalling:
+        openhere disable && brew uninstall openhere
     EOS
   end
 

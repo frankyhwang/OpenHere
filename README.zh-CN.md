@@ -35,6 +35,20 @@ OpenHere 是一款零第三方依赖的纯 Swift / SwiftUI 开源工具，作为
 
 ## 安装与启用
 
+### 方式一：Homebrew 一键安装（推荐）
+
+自动拉取源码并在本机编译（约 10 秒），彻底绕开 macOS Gatekeeper 未公证弹窗拦截：
+
+```bash
+brew install frankyhwang/tap/openhere
+openhere enable
+```
+
+后续升级：`brew update && brew upgrade openhere && openhere enable`  
+彻底卸载：`openhere disable && brew uninstall openhere`
+
+### 方式二：源码编译安装
+
 需要 macOS 13+ 及 Xcode Command Line Tools：
 
 ```bash

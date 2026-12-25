@@ -39,7 +39,19 @@ OpenHere is a zero-dependency Swift / SwiftUI successor to OpenInTerminal and Go
 
 ## Installation
 
-### Build & Install from Source (Recommended — No Gatekeeper / Notarization Friction)
+### Option 1: Homebrew (Recommended)
+
+Compiles natively on your Mac (~10s) — zero Gatekeeper or notarization friction.
+
+```bash
+brew install frankyhwang/tap/openhere
+openhere enable
+```
+
+To upgrade later: `brew update && brew upgrade openhere && openhere enable`  
+To uninstall cleanly: `openhere disable && brew uninstall openhere`
+
+### Option 2: Build & Install from Source
 
 Requires macOS 13+ and Xcode Command Line Tools (`xcode-select --install`).
 

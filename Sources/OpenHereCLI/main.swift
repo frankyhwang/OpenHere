@@ -198,22 +198,45 @@ struct OpenHereCLI {
         return 0
     }
 
-    static func cmdEnable(_ args: [String]) -> Int32 {
-        let appURL: URL
-        if let customPath = args.first {
-            appURL = URL(fileURLWithPath: (customPath as NSString).expandingTildeInPath)
-        } else if FileManager.default.fileExists(atPath: installedAppURL.path) {
-            appURL = installedAppURL
-        } else if FileManager.default.fileExists(atPath: "/Applications/OpenHere.app") {
-            appURL = URL(fileURLWithPath: "/Applications/OpenHere.app")
+    static func resolveBundledAppURL() -> URL? {
+        let exeURL: URL
+        if let mainExe = Bundle.main.executableURL {
+            exeURL = mainExe.resolvingSymlinksInPath()
+        } else if let arg0 = CommandLine.arguments.first {
+            exeURL = URL(fileURLWithPath: arg0).resolvingSymlinksInPath()
         } else {
-            fputs("OpenHere.app not found in ~/Applications or /Applications.\n", stderr)
+            return nil
+        }
+        // Homebrew Cellar layout: <prefix>/bin/openhere -> <prefix>/OpenHere.app
+        let siblingApp = exeURL
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("OpenHere.app")
+        if FileManager.default.fileExists(atPath: siblingApp.path) {
+            return siblingApp
+        }
+        return nil
+    }
+
+    static func cmdEnable(_ args: [String]) -> Int32 {
+        let fm = FileManager.default
+        let sourceAppURL: URL
+        if let customPath = args.first {
+            sourceAppURL = URL(fileURLWithPath: (customPath as NSString).expandingTildeInPath).resolvingSymlinksInPath()
+        } else if let bundled = resolveBundledAppURL() {
+            sourceAppURL = bundled
+        } else if fm.fileExists(atPath: installedAppURL.path) {
+            sourceAppURL = installedAppURL
+        } else if fm.fileExists(atPath: "/Applications/OpenHere.app") {
+            sourceAppURL = URL(fileURLWithPath: "/Applications/OpenHere.app")
+        } else {
+            fputs("OpenHere.app not found next to openhere binary, in ~/Applications, or in /Applications.\n", stderr)
             return 1
         }
 
-        let extPath = appURL.appendingPathComponent("Contents/PlugIns/OpenHereExtension.appex").path
-        guard FileManager.default.fileExists(atPath: extPath) else {
-            fputs("Extension not found at \(extPath)\n", stderr)
+        let sourceExtPath = sourceAppURL.appendingPathComponent("Contents/PlugIns/OpenHereExtension.appex").path
+        guard fm.fileExists(atPath: sourceExtPath) else {
+            fputs("Extension not found at \(sourceExtPath)\n", stderr)
             return 1
         }
 
@@ -223,29 +246,68 @@ struct OpenHereCLI {
         ConfigStore.shared.refreshDetectedLaunchers(config: config)
 
         _ = runShell("/usr/bin/pkill", ["-f", "OpenHereExtension.appex"])
-        _ = runShell(lsregister, ["-f", appURL.path])
-        _ = runShell("/usr/bin/pluginkit", ["-a", extPath])
-        _ = runShell("/usr/bin/pluginkit", ["-e", "use", "-i", OpenHereConstants.extensionBundleID])
-        _ = runShell("/usr/bin/open", [appURL.path])
+        _ = runShell("/usr/bin/pkill", ["-x", "OpenHere"])
 
-        let check = runShellCapture("/usr/bin/pluginkit", ["-m", "-i", OpenHereConstants.extensionBundleID])
-        if check.contains("+") && check.contains(OpenHereConstants.extensionBundleID) {
-            print("OpenHere is enabled! Right-click inside Finder or add OpenHere via View → Customize Toolbar.")
+        let targetAppURL: URL
+        let resolvedTarget = installedAppURL.resolvingSymlinksInPath().path
+        let resolvedSource = sourceAppURL.resolvingSymlinksInPath().path
+        if resolvedSource != resolvedTarget && resolvedSource != "/Applications/OpenHere.app" {
+            let appsDir = installedAppURL.deletingLastPathComponent()
+            try? fm.createDirectory(at: appsDir, withIntermediateDirectories: true)
+            if fm.fileExists(atPath: installedAppURL.path) {
+                try? fm.removeItem(at: installedAppURL)
+            }
+            do {
+                try fm.copyItem(at: sourceAppURL, to: installedAppURL)
+                targetAppURL = installedAppURL
+            } catch {
+                fputs("Failed to copy OpenHere.app to \(installedAppURL.path): \(error.localizedDescription)\n", stderr)
+                return 1
+            }
+        } else {
+            targetAppURL = sourceAppURL
+        }
+
+        let extPath = targetAppURL.appendingPathComponent("Contents/PlugIns/OpenHereExtension.appex").path
+        _ = runShell(lsregister, ["-f", targetAppURL.path])
+
+        var enabled = false
+        for _ in 0..<5 {
+            _ = runShell("/usr/bin/pluginkit", ["-a", extPath])
+            _ = runShell("/usr/bin/pluginkit", ["-e", "use", "-i", OpenHereConstants.extensionBundleID])
+            Thread.sleep(forTimeInterval: 0.6)
+            let check = runShellCapture("/usr/bin/pluginkit", ["-m", "-i", OpenHereConstants.extensionBundleID])
+            if check.contains("+") && check.contains(OpenHereConstants.extensionBundleID) {
+                enabled = true
+                break
+            }
+        }
+
+        _ = runShell("/usr/bin/open", [targetAppURL.path])
+
+        if enabled {
+            print("OpenHere \(OpenHereConstants.version) is installed at \(targetAppURL.path) and enabled!")
+            print("Right-click inside Finder or add OpenHere via View → Customize Toolbar.")
             return 0
         } else {
-            print("Registered OpenHere. If it does not appear yet, enable it under:")
+            print("Installed OpenHere at \(targetAppURL.path). If the extension does not appear yet, enable it under:")
             print("  System Settings → General → Login Items & Extensions → Finder Extensions")
             return 0
         }
     }
 
     static func cmdDisable() -> Int32 {
+        let fm = FileManager.default
         let extPath = installedAppURL.appendingPathComponent("Contents/PlugIns/OpenHereExtension.appex").path
         _ = runShell("/usr/bin/pluginkit", ["-e", "ignore", "-i", OpenHereConstants.extensionBundleID])
         _ = runShell("/usr/bin/pluginkit", ["-r", extPath])
         _ = runShell("/usr/bin/pkill", ["-f", "OpenHereExtension.appex"])
         _ = runShell("/usr/bin/pkill", ["-x", "OpenHere"])
-        print("OpenHere Finder extension disabled.")
+        if fm.fileExists(atPath: installedAppURL.path) {
+            _ = runShell(lsregister, ["-u", installedAppURL.path])
+            try? fm.removeItem(at: installedAppURL)
+        }
+        print("OpenHere disabled and removed from \(installedAppURL.path).")
         return 0
     }
 
