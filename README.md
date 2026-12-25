@@ -85,7 +85,8 @@ To add the **Finder Toolbar button**: open Finder → **View → Customize Toolb
 
 ```bash
 openhere doctor                         # Verify extension, Launch at Login & detected apps
-openhere list                           # List all detected terminals, editors & AI agents
+openhere list [--json] [--cached]       # List detected terminals, editors & AI agents (supports JSON output)
+openhere finder-path                    # Print active Finder folder/selection path (works in iCloud Drive)
 openhere refresh                        # Sync ~/.config/openhere/config.json & rescan newly installed tools
 openhere agent list                     # List built-in & custom CLI AI agents
 openhere agent add "My Agent" my-cli    # Register a new CLI AI agent (supports extra flags too)
@@ -99,6 +100,24 @@ openhere open . --with grok             # Launch Grok CLI in current directory
 openhere settings                       # Open SwiftUI Settings window
 openhere disable                        # Disable Finder extension & remove Login Item
 ```
+
+---
+
+## Raycast Integration
+
+OpenHere includes a first-party Raycast Extension under [`raycast-extension/`](raycast-extension/) and shorthand `openhere://` deeplinks for keyboard-first workflows:
+
+- **Raycast Extension** (5 commands: **Open Finder Folder With…**, **Open AI Agent Here**, **Open in Default Terminal**, **New File in Finder**, **Configure OpenHere**) — shares the exact same config, native `.app` icons, and official AI agent brand icons with OpenHere.
+  ```bash
+  cd raycast-extension
+  npm install && npm run build
+  ```
+- **Raycast Quicklinks** (zero setup): bind hotkeys or Quicklinks directly to:
+  - `openhere://launch` — open default terminal at active Finder folder
+  - `openhere://launch?id=claude` — launch Claude Code at active Finder folder
+  - `openhere://launch?id=grok` — launch Grok CLI at active Finder folder
+  - `openhere://new-file` — open New File sheet at active Finder folder
+  - `openhere://settings` — open OpenHere Settings
 
 ---
 

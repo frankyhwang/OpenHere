@@ -76,7 +76,8 @@ cd OpenHere
 
 ```bash
 openhere doctor                         # 检查扩展状态、开机自启与本机识别到的工具
-openhere list                           # 查看所有检测到的终端、编辑器与 AI Agent
+openhere list [--json] [--cached]       # 查看检测到的终端、编辑器与 AI Agent（支持 JSON 输出）
+openhere finder-path                    # 输出当前 Finder 目录或选中路径（支持 iCloud Drive）
 openhere refresh                        # 同步 config.json 并重新扫描新安装的终端/编辑器/AI CLI
 openhere agent list                     # 查看内置与自定义 AI Agent
 openhere agent add "My Agent" my-cli    # 注册新的 CLI AI Agent（支持带参数命令）
@@ -90,6 +91,24 @@ openhere open . --with grok             # 在当前目录直接拉起 Grok CLI
 openhere settings                       # 打开图形化设置窗口
 openhere disable                        # 禁用 Finder 扩展并移除开机自启
 ```
+
+---
+
+## Raycast 联动
+
+OpenHere 内置完整的 Raycast 扩展（位于 [`raycast-extension/`](raycast-extension/)），同时支持精简 `openhere://` Quicklink 协议，实现鼠标流 + 键盘流共用同一套配置：
+
+- **Raycast 扩展**（内置 5 个命令：**Open Finder Folder With…**、**Open AI Agent Here**、**Open in Default Terminal**、**New File in Finder**、**Configure OpenHere**），完整复用 OpenHere 的配置、真实 `.app` 图标与官方 AI Agent 品牌图标：
+  ```bash
+  cd raycast-extension
+  npm install && npm run build
+  ```
+- **Raycast Quicklinks**（免插件直连）：可直接绑定快捷键或创建 Quicklink：
+  - `openhere://launch` — 用默认终端打开当前 Finder 目录
+  - `openhere://launch?id=claude` — 在当前 Finder 目录拉起 Claude Code
+  - `openhere://launch?id=grok` — 在当前 Finder 目录拉起 Grok CLI
+  - `openhere://new-file` — 在当前 Finder 目录弹出新建文件面板
+  - `openhere://settings` — 打开 OpenHere 设置窗口
 
 ---
 

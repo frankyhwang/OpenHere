@@ -22,7 +22,9 @@ struct OpenHereCLI {
             print("openhere \(OpenHereConstants.version)")
             return 0
         case "list", "ls":
-            return cmdList()
+            return cmdList(Array(args.dropFirst()))
+        case "finder-path":
+            return cmdFinderPath()
         case "refresh", "rescan":
             return cmdRefresh()
         case "agent":
@@ -62,7 +64,8 @@ struct OpenHereCLI {
           openhere enable [app_path]       Register & enable OpenHere Finder extension and launch app
           openhere disable                 Disable OpenHere Finder extension
           openhere status | doctor         Check Finder extension, config, and detected tools
-          openhere list                    List all detected terminals, editors, AI agents, and custom launchers
+          openhere list [--json] [--cached] List all detected terminals, editors, AI agents, and custom launchers
+          openhere finder-path             Print the active Finder folder/selection path (works in iCloud Drive)
           openhere refresh                 Sync ~/.config/openhere/config.json and rescan installed apps/CLIs
           openhere agent <subcommand>      Manage AI agents: list | add <name> <cli_or_cmd> | remove <id_or_name>
           openhere default [id|auto]       Show or set the default terminal (e.g. rex, iterm, ghostty, terminal)
@@ -76,10 +79,98 @@ struct OpenHereCLI {
         """)
     }
 
-    static func cmdList() -> Int32 {
+    private struct JSONLauncherItem: Encodable {
+        let id: String
+        let name: String
+        let category: String
+        let enabled: Bool
+        let isDefault: Bool
+        let isBuiltin: Bool
+        let appPath: String?
+        let cliPath: String?
+        let cliBinary: String?
+        let commandTemplate: String?
+        let iconPath: String?
+        let iconIsTemplate: Bool
+    }
+
+    private struct JSONListOutput: Encodable {
+        let version: String
+        let defaultTerminalID: String?
+        let rexLaunchMode: String
+        let toolbarClickMode: String
+        let language: String
+        let launchAtLogin: Bool
+        let appBundlePath: String?
+        let launchers: [JSONLauncherItem]
+    }
+
+    static func cmdList(_ args: [String]) -> Int32 {
+        let asJSON = args.contains("--json")
+        let useCached = args.contains("--cached")
+
         let config = ConfigStore.shared.loadConfig()
-        let detected = ConfigStore.shared.refreshDetectedLaunchers(config: config)
+        let detected: [DetectedLauncher]
+        if useCached, let cached = ConfigStore.shared.loadDetectedLaunchers(), !cached.isEmpty {
+            detected = cached
+        } else {
+            detected = ConfigStore.shared.refreshDetectedLaunchers(config: config)
+        }
         let defTerm = BuiltinRegistry.effectiveDefaultTerminal(config: config, detected: detected)?.id
+
+        if asJSON {
+            let appPath = LaunchAgentManager.resolveAppPath()
+            let appExists = FileManager.default.fileExists(atPath: appPath)
+            let resourcesDir = URL(fileURLWithPath: appPath).appendingPathComponent("Contents/Resources")
+
+            let items = detected.map { item -> JSONLauncherItem in
+                var iconPath: String?
+                var iconIsTemplate = false
+                if item.resolvedAppPath == nil, appExists,
+                   let brand = LauncherIconResolver.bundledAgentIconFile(
+                       for: item.launcher,
+                       inResourcesDirectory: resourcesDir
+                   ) {
+                    iconPath = brand.path
+                    iconIsTemplate = brand.isTemplate
+                }
+                return JSONLauncherItem(
+                    id: item.id,
+                    name: item.launcher.name,
+                    category: item.launcher.category.rawValue,
+                    enabled: config.isLauncherEnabled(item.id),
+                    isDefault: item.id == defTerm,
+                    isBuiltin: item.launcher.isBuiltin,
+                    appPath: item.resolvedAppPath,
+                    cliPath: item.resolvedCLIPath,
+                    cliBinary: item.launcher.cliBinary,
+                    commandTemplate: item.launcher.commandTemplate,
+                    iconPath: iconPath,
+                    iconIsTemplate: iconIsTemplate
+                )
+            }
+
+            let payload = JSONListOutput(
+                version: OpenHereConstants.version,
+                defaultTerminalID: defTerm,
+                rexLaunchMode: config.rexLaunchMode.rawValue,
+                toolbarClickMode: config.toolbarClickMode.rawValue,
+                language: config.language.rawValue,
+                launchAtLogin: config.launchAtLogin,
+                appBundlePath: appExists ? appPath : nil,
+                launchers: items
+            )
+
+            let encoder = JSONEncoder()
+            encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+            guard let data = try? encoder.encode(payload),
+                  let text = String(data: data, encoding: .utf8) else {
+                fputs("Failed to encode launcher list as JSON.\n", stderr)
+                return 1
+            }
+            print(text)
+            return 0
+        }
 
         func printGroup(_ title: String, _ cat: LauncherCategory) {
             let items = detected.filter { $0.launcher.category == cat }
@@ -100,6 +191,14 @@ struct OpenHereCLI {
         }
         print("")
         return 0
+    }
+
+    static func cmdFinderPath() -> Int32 {
+        if let path = FinderBridge.activeFinderTargetPath() ?? FinderBridge.activeFinderDirectory() {
+            print(path)
+            return 0
+        }
+        return 1
     }
 
     static func cmdRefresh() -> Int32 {

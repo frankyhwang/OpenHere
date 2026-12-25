@@ -86,6 +86,30 @@ public enum LauncherIconResolver {
         return nil
     }
 
+    /// Resolves the on-disk PNG path for an official bundled AI agent brand icon
+    /// inside a given `Resources` directory (preferring `@2x` Retina assets).
+    public static func bundledAgentIconFile(
+        for launcher: Launcher,
+        inResourcesDirectory resourcesDir: URL
+    ) -> (path: String, isTemplate: Bool)? {
+        let fm = FileManager.default
+        for key in iconLookupKeys(for: launcher) {
+            for suffix in ["@2x.png", ".png"] {
+                let colorURL = resourcesDir.appendingPathComponent("agent-\(key)\(suffix)")
+                if fm.fileExists(atPath: colorURL.path) {
+                    return (colorURL.path, false)
+                }
+            }
+            for suffix in ["Template@2x.png", "Template.png"] {
+                let templateURL = resourcesDir.appendingPathComponent("agent-\(key)\(suffix)")
+                if fm.fileExists(atPath: templateURL.path) {
+                    return (templateURL.path, true)
+                }
+            }
+        }
+        return nil
+    }
+
     /// Loads a bundled loose `@1x` / `@2x` PNG pair directly via `Bundle.url(forResource:withExtension:)`
     /// (avoiding noisy CoreUI `Assets.car` lookup faults when no asset catalog is present),
     /// falling back to `Bundle.image(forResource:)` if needed.

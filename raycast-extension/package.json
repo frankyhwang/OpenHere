@@ -1,0 +1,87 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "openhere",
+  "title": "OpenHere",
+  "description": "Open the active Finder folder or selection in terminals (Rex, iTerm2, Ghostty…), editors, and CLI AI agents (Claude Code, Codex, Grok, Gemini…) via OpenHere.",
+  "icon": "extension-icon.png",
+  "author": "frankyhwang",
+  "categories": [
+    "Developer Tools",
+    "Productivity",
+    "System"
+  ],
+  "license": "MIT",
+  "platforms": [
+    "macOS"
+  ],
+  "preferences": [
+    {
+      "name": "showDisabledLaunchers",
+      "type": "checkbox",
+      "required": false,
+      "default": false,
+      "title": "Show Disabled Launchers",
+      "label": "Include launchers disabled in OpenHere Settings",
+      "description": "When enabled, launchers turned off in OpenHere Settings are still shown at the bottom of each section."
+    },
+    {
+      "name": "cliPath",
+      "type": "textfield",
+      "required": false,
+      "title": "Custom openhere CLI Path",
+      "placeholder": "/opt/homebrew/bin/openhere",
+      "description": "Optional override for the openhere binary path. Leave empty to auto-detect from Homebrew and ~/.local/bin."
+    }
+  ],
+  "commands": [
+    {
+      "name": "open-with",
+      "title": "Open Finder Folder With…",
+      "description": "Search and launch any terminal, editor, CLI AI agent, or custom launcher at the active Finder folder.",
+      "mode": "view"
+    },
+    {
+      "name": "open-ai-agent",
+      "title": "Open AI Agent Here",
+      "description": "Launch Claude Code, Codex, Grok, Gemini, Cursor Agent, or custom CLI AI agents at the active Finder folder.",
+      "mode": "view"
+    },
+    {
+      "name": "open-default-terminal",
+      "title": "Open in Default Terminal",
+      "description": "Immediately open the active Finder folder in your default OpenHere terminal.",
+      "mode": "no-view"
+    },
+    {
+      "name": "new-file",
+      "title": "New File in Finder",
+      "description": "Create a new file with optional template in the active Finder folder and optionally open it in an editor.",
+      "mode": "view"
+    },
+    {
+      "name": "configure",
+      "title": "Configure OpenHere",
+      "description": "Switch default terminal, Rex launch mode, toolbar click behavior, UI language, or Launch at Login.",
+      "mode": "view"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.18.1",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "^22.10.0",
+    "@types/react": "^19.0.0",
+    "eslint": "^9.15.0",
+    "prettier": "^3.4.0",
+    "typescript": "^5.7.0"
+  },
+  "scripts": {
+    "build": "ray build -e dist",
+    "dev": "ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "publish": "npx @raycast/api@latest publish"
+  }
+}

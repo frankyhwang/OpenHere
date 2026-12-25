@@ -345,4 +345,41 @@ final class OpenHereCoreTests: XCTestCase {
             .unavailable
         )
     }
+
+    func testShorthandURLDefaultsToActiveFinderAndDefaultTerminal() {
+        XCTAssertEqual(
+            OpenHereAction.from(url: URL(string: "openhere://launch")!),
+            .launch(launcherID: "default-terminal", path: OpenHereConstants.activeFinderSentinel)
+        )
+        XCTAssertEqual(
+            OpenHereAction.from(url: URL(string: "openhere://launch?id=claude")!),
+            .launch(launcherID: "claude", path: OpenHereConstants.activeFinderSentinel)
+        )
+        XCTAssertEqual(
+            OpenHereAction.from(url: URL(string: "openhere://new-file")!),
+            .newFile(directory: OpenHereConstants.activeFinderSentinel)
+        )
+        XCTAssertEqual(
+            OpenHereAction.from(url: URL(string: "openhere://copy-path")!),
+            .copyPath(path: OpenHereConstants.activeFinderSentinel)
+        )
+    }
+
+    func testBundledAgentIconFileResolution() {
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let iconsDir = repoRoot.appendingPathComponent("Resources/AgentIcons")
+
+        let claude = BuiltinRegistry.agents.first(where: { $0.id == "claude" })!
+        let claudeIcon = LauncherIconResolver.bundledAgentIconFile(for: claude, inResourcesDirectory: iconsDir)
+        XCTAssertEqual(claudeIcon?.isTemplate, false)
+        XCTAssertTrue(claudeIcon?.path.hasSuffix("agent-claude@2x.png") == true)
+
+        let grok = BuiltinRegistry.agents.first(where: { $0.id == "grok" })!
+        let grokIcon = LauncherIconResolver.bundledAgentIconFile(for: grok, inResourcesDirectory: iconsDir)
+        XCTAssertEqual(grokIcon?.isTemplate, true)
+        XCTAssertTrue(grokIcon?.path.hasSuffix("agent-grokTemplate@2x.png") == true)
+    }
 }

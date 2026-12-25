@@ -66,20 +66,20 @@ public enum OpenHereAction: Equatable, Sendable {
 
         switch host {
         case "launch":
-            guard let id = query["id"], !id.isEmpty,
-                  let path = query["path"], !path.isEmpty else { return nil }
+            let id = query["id"].flatMap { $0.isEmpty ? nil : $0 } ?? "default-terminal"
+            let path = query["path"].flatMap { $0.isEmpty ? nil : $0 } ?? OpenHereConstants.activeFinderSentinel
             return .launch(launcherID: id, path: path)
         case "new-file":
-            guard let dir = query["dir"], !dir.isEmpty else { return nil }
+            let dir = query["dir"].flatMap { $0.isEmpty ? nil : $0 } ?? OpenHereConstants.activeFinderSentinel
             return .newFile(directory: dir)
         case "open-parent":
-            guard let dir = query["dir"], !dir.isEmpty else { return nil }
+            let dir = query["dir"].flatMap { $0.isEmpty ? nil : $0 } ?? OpenHereConstants.activeFinderSentinel
             return .openParent(directory: dir)
         case "copy-path":
-            guard let path = query["path"], !path.isEmpty else { return nil }
+            let path = query["path"].flatMap { $0.isEmpty ? nil : $0 } ?? OpenHereConstants.activeFinderSentinel
             return .copyPath(path: path)
         case "copy-name":
-            guard let path = query["path"], !path.isEmpty else { return nil }
+            let path = query["path"].flatMap { $0.isEmpty ? nil : $0 } ?? OpenHereConstants.activeFinderSentinel
             return .copyName(path: path)
         case "settings":
             return .openSettings
