@@ -1,8 +1,16 @@
-# OpenHere
+<p align="center">
+  <img src="docs/icon.png" width="112" height="112" alt="OpenHere 图标" />
+</p>
 
-**现代原生 macOS Finder 启动器 —— 一键在终端、编辑器或 CLI AI Agent 中打开当前目录。**
+<h1 align="center">OpenHere</h1>
 
-[English](README.md) | 简体中文
+<p align="center">
+  <strong>现代原生 macOS Finder 启动器 —— 一键在终端、编辑器或 CLI AI Agent 中打开当前目录。</strong>
+</p>
+
+<p align="center">
+  <a href="README.md">English</a> | 简体中文
+</p>
 
 OpenHere 是一款零第三方依赖的纯 Swift / SwiftUI 开源工具，作为 OpenInTerminal 与 Go2Shell 的现代继任者，原生适配 **macOS 13 – 27**，提供多终端子菜单、**Rex 深度集成**、**Finder 工具栏 + 右键菜单 + 菜单栏 + 全局快捷键 (`⌥⌘T`)**，以及 **Claude Code / Codex / Grok / Gemini CLI** 一键拉起。
 

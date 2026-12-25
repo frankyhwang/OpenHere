@@ -1,8 +1,16 @@
-# OpenHere
+<p align="center">
+  <img src="docs/icon.png" width="112" height="112" alt="OpenHere Icon" />
+</p>
 
-**A modern, native macOS Finder launcher for terminals, editors, and CLI AI agents.**
+<h1 align="center">OpenHere</h1>
 
-English | [简体中文](README.zh-CN.md)
+<p align="center">
+  <strong>A modern, native macOS Finder launcher for terminals, editors, and CLI AI agents.</strong>
+</p>
+
+<p align="center">
+  English | <a href="README.zh-CN.md">简体中文</a>
+</p>
 
 OpenHere is a zero-dependency Swift / SwiftUI successor to OpenInTerminal and Go2Shell — engineered specifically for **macOS 13 – 27**, with first-class multi-terminal menus, native **Rex** support, **Finder toolbar + right-click + menu bar + global hotkey (`⌥⌘T`)**, and one-click **Claude Code / Codex / Grok / Gemini CLI** launching.
 
