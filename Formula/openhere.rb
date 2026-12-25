@@ -1,8 +1,8 @@
 class Openhere < Formula
   desc "Modern macOS Finder launcher for terminals, editors, and CLI AI agents"
   homepage "https://github.com/frankyhwang/OpenHere"
-  url "https://github.com/frankyhwang/OpenHere/archive/refs/tags/v0.2.2.tar.gz"
-  sha256 "d2eb1d9e4823c6cae4490a95249c17092473229259bbe0236428012408b40e70"
+  url "https://github.com/frankyhwang/OpenHere/archive/refs/tags/v0.2.3.tar.gz"
+  sha256 "b693616e45e2617a2e9c52ccc894d7897544d70d37698a2e814a2ef9c6c69184"
   license "MIT"
 
   depends_on :macos
