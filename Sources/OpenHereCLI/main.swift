@@ -33,6 +33,8 @@ struct OpenHereCLI {
             return cmdRexMode(Array(args.dropFirst()))
         case "toolbar-mode":
             return cmdToolbarMode(Array(args.dropFirst()))
+        case "language", "lang":
+            return cmdLanguage(Array(args.dropFirst()))
         case "open":
             return cmdOpen(Array(args.dropFirst()))
         case "settings":
@@ -64,6 +66,7 @@ struct OpenHereCLI {
           openhere default [id|auto]       Show or set the default terminal (e.g. rex, iterm, ghostty, terminal)
           openhere rex-mode [mode]         Show or set Rex launch mode (app_native | new_session | new_window)
           openhere toolbar-mode [mode]     Show or set Finder toolbar click mode (direct | menu)
+          openhere language [lang]         Show or set UI language (system | en | zh-Hans)
           openhere open [path] [--with id] Open a folder/file (default: current directory) with a launcher
           openhere settings                Open the OpenHere Settings window
           openhere version                 Print version
@@ -278,6 +281,35 @@ struct OpenHereCLI {
         config.toolbarClickMode = mode
         ConfigStore.shared.saveConfig(config)
         print("Toolbar click mode set to \(mode.rawValue) (\(mode.displayName)).")
+        return 0
+    }
+
+    static func cmdLanguage(_ args: [String]) -> Int32 {
+        var config = ConfigStore.shared.loadConfig()
+        guard let raw = args.first else {
+            print("Current UI language: \(config.language.rawValue) (\(config.language.localizedName(in: config.language)))")
+            print("Options: system, en, zh-Hans (or zh)")
+            return 0
+        }
+        let normalized = raw.lowercased()
+        let selected: AppLanguage
+        switch normalized {
+        case "system", "auto":
+            selected = .system
+        case "en", "english":
+            selected = .english
+        case "zh", "zh-cn", "zh-hans", "chinese":
+            selected = .chineseSimplified
+        default:
+            fputs("Invalid language '\(raw)'. Choose: system, en, zh-Hans\n", stderr)
+            return 1
+        }
+        config.language = selected
+        ConfigStore.shared.saveConfig(config)
+        if let url = OpenHereAction.refresh.toURL() {
+            _ = runShell("/usr/bin/open", ["-g", url.absoluteString])
+        }
+        print("UI language set to \(selected.rawValue) (\(selected.localizedName(in: selected))).")
         return 0
     }
 

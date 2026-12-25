@@ -5,6 +5,7 @@ import SwiftUI
 struct NewFileSheetView: View {
     let directory: String
     let templates: [NewFileTemplate]
+    let language: AppLanguage
     let onClose: () -> Void
 
     @State private var filename: String = "untitled.txt"
@@ -18,7 +19,7 @@ struct NewFileSheetView: View {
                     .font(.title2)
                     .foregroundStyle(.tint)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("New File")
+                    Text(L10n.newFileWindowTitle(language))
                         .font(.headline)
                     Text(directory)
                         .font(.caption)
@@ -44,7 +45,7 @@ struct NewFileSheetView: View {
                 }
             }
 
-            TextField("File name (e.g. notes.md, main.py, .env)", text: $filename)
+            TextField(L10n.placeholderNewFilename(language), text: $filename)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { createFile() }
 
@@ -56,9 +57,9 @@ struct NewFileSheetView: View {
 
             HStack {
                 Spacer()
-                Button("Cancel") { onClose() }
+                Button(L10n.buttonCancel(language)) { onClose() }
                     .keyboardShortcut(.cancelAction)
-                Button("Create") { createFile() }
+                Button(L10n.buttonCreate(language)) { createFile() }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
             }
@@ -76,17 +77,17 @@ struct NewFileSheetView: View {
     private func createFile() {
         let trimmed = filename.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            errorMessage = "Please enter a file name."
+            errorMessage = L10n.errorEmptyFilename(language)
             return
         }
         guard !trimmed.contains("/") && trimmed != "." && trimmed != ".." else {
-            errorMessage = "File name cannot contain slashes or be '.' / '..'."
+            errorMessage = L10n.errorInvalidFilename(language)
             return
         }
 
         let targetURL = URL(fileURLWithPath: directory).appendingPathComponent(trimmed)
         if FileManager.default.fileExists(atPath: targetURL.path) {
-            errorMessage = "A file named \"\(trimmed)\" already exists."
+            errorMessage = L10n.errorFileExists(trimmed, language: language)
             return
         }
 

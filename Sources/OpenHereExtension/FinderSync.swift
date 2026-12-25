@@ -44,7 +44,9 @@ final class OpenHereFinderSync: FIFinderSync {
 
     override var toolbarItemToolTip: String {
         let config = configStore.loadConfig()
-        return config.toolbarClickMode == .directTerminal ? L10n.toolbarTooltipDirect : L10n.toolbarTooltip
+        return config.toolbarClickMode == .directTerminal
+            ? L10n.toolbarTooltipDirect(config.language)
+            : L10n.toolbarTooltip(config.language)
     }
 
     override var toolbarItemImage: NSImage {
@@ -199,6 +201,7 @@ final class OpenHereFinderSync: FIFinderSync {
     ) -> [NSMenuItem] {
         var result: [NSMenuItem] = []
         let showIcons = config.menu.showMenuIcons
+        let lang = config.language
 
         let enabledTerminals = detected.filter { $0.launcher.category == .terminal && config.isLauncherEnabled($0.id) }
         let enabledEditors = detected.filter { $0.launcher.category == .editor && config.isLauncherEnabled($0.id) }
@@ -209,7 +212,7 @@ final class OpenHereFinderSync: FIFinderSync {
         if config.menu.showQuickDefaultTerminal,
            let defTerm = BuiltinRegistry.effectiveDefaultTerminal(config: config, detected: detected) {
             result.append(makeLaunchItem(
-                title: L10n.openIn(defTerm.launcher.name),
+                title: L10n.openIn(defTerm.launcher.name, language: lang),
                 launcher: defTerm,
                 path: folderPath,
                 showIcon: showIcons
@@ -218,7 +221,7 @@ final class OpenHereFinderSync: FIFinderSync {
 
         // 2. Multi-Terminal Submenu
         if config.menu.showTerminalsSubmenu && !enabledTerminals.isEmpty {
-            let sub = NSMenu(title: L10n.openTerminal)
+            let sub = NSMenu(title: L10n.openTerminal(lang))
             for term in enabledTerminals {
                 sub.addItem(makeLaunchItem(
                     title: term.launcher.name,
@@ -227,7 +230,7 @@ final class OpenHereFinderSync: FIFinderSync {
                     showIcon: showIcons
                 ))
             }
-            let parent = NSMenuItem(title: L10n.openTerminal, action: nil, keyEquivalent: "")
+            let parent = NSMenuItem(title: L10n.openTerminal(lang), action: nil, keyEquivalent: "")
             if showIcons { LauncherIconResolver.applyMenuImage(symbolIcon("terminal"), to: parent) }
             parent.submenu = sub
             result.append(parent)
@@ -235,7 +238,7 @@ final class OpenHereFinderSync: FIFinderSync {
 
         // 3. Editors & IDEs Submenu
         if config.menu.showEditorsSubmenu && !enabledEditors.isEmpty {
-            let sub = NSMenu(title: L10n.openWithEditor)
+            let sub = NSMenu(title: L10n.openWithEditor(lang))
             for editor in enabledEditors {
                 sub.addItem(makeLaunchItem(
                     title: editor.launcher.name,
@@ -244,7 +247,7 @@ final class OpenHereFinderSync: FIFinderSync {
                     showIcon: showIcons
                 ))
             }
-            let parent = NSMenuItem(title: L10n.openWithEditor, action: nil, keyEquivalent: "")
+            let parent = NSMenuItem(title: L10n.openWithEditor(lang), action: nil, keyEquivalent: "")
             if showIcons { LauncherIconResolver.applyMenuImage(symbolIcon("chevron.left.forwardslash.chevron.right"), to: parent) }
             parent.submenu = sub
             result.append(parent)
@@ -252,7 +255,7 @@ final class OpenHereFinderSync: FIFinderSync {
 
         // 4. CLI AI Agents Submenu
         if config.menu.showAgentsSubmenu && !enabledAgents.isEmpty {
-            let sub = NSMenu(title: L10n.openAIAgent)
+            let sub = NSMenu(title: L10n.openAIAgent(lang))
             for agent in enabledAgents {
                 sub.addItem(makeLaunchItem(
                     title: agent.launcher.name,
@@ -261,7 +264,7 @@ final class OpenHereFinderSync: FIFinderSync {
                     showIcon: showIcons
                 ))
             }
-            let parent = NSMenuItem(title: L10n.openAIAgent, action: nil, keyEquivalent: "")
+            let parent = NSMenuItem(title: L10n.openAIAgent(lang), action: nil, keyEquivalent: "")
             if showIcons { LauncherIconResolver.applyMenuImage(symbolIcon("sparkles"), to: parent) }
             parent.submenu = sub
             result.append(parent)
@@ -282,7 +285,7 @@ final class OpenHereFinderSync: FIFinderSync {
 
         if config.menu.showNewFile {
             utilityItems.append(registerItem(
-                title: L10n.newFile,
+                title: L10n.newFile(lang),
                 action: #selector(handleMenuAction(_:)),
                 payload: .newFile(directory: folderPath),
                 image: showIcons ? symbolIcon("doc.badge.plus") : nil
@@ -291,7 +294,7 @@ final class OpenHereFinderSync: FIFinderSync {
 
         if config.menu.showCopyPath {
             utilityItems.append(registerItem(
-                title: L10n.copyPath,
+                title: L10n.copyPath(lang),
                 action: #selector(handleMenuAction(_:)),
                 payload: .copyPath(path: path),
                 image: showIcons ? symbolIcon("doc.on.clipboard") : nil
@@ -300,7 +303,7 @@ final class OpenHereFinderSync: FIFinderSync {
 
         if config.menu.showCopyName {
             utilityItems.append(registerItem(
-                title: L10n.copyName,
+                title: L10n.copyName(lang),
                 action: #selector(handleMenuAction(_:)),
                 payload: .copyName(path: path),
                 image: showIcons ? symbolIcon("textformat") : nil
@@ -317,7 +320,7 @@ final class OpenHereFinderSync: FIFinderSync {
             }
             if canGoParent {
                 utilityItems.append(registerItem(
-                    title: L10n.goToParent,
+                    title: L10n.goToParent(lang),
                     action: #selector(handleMenuAction(_:)),
                     payload: .goToParent(directory: folderPath),
                     image: showIcons ? symbolIcon("arrow.up.folder") : nil
@@ -335,7 +338,7 @@ final class OpenHereFinderSync: FIFinderSync {
         if menuKind == .toolbarItemMenu {
             result.append(.separator())
             result.append(registerItem(
-                title: L10n.settings,
+                title: L10n.finderSettings(lang),
                 action: #selector(handleMenuAction(_:)),
                 payload: .openSettings,
                 image: showIcons ? symbolIcon("gearshape") : nil

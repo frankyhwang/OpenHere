@@ -124,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             openSettingsWindow()
         case .refresh:
             settingsViewModel.refresh()
+            configDidChange()
         }
     }
 
@@ -131,6 +132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = ConfigStore.shared.loadConfig()
         applyMenuBarSetting(config)
         applyGlobalHotKeySetting(config)
+        settingsWindow?.title = L10n.settingsWindowTitle(config.language)
     }
 
     // MARK: - Menu Bar
@@ -148,12 +150,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                         fallback.isTemplate = true
                         button.image = fallback
                     }
-                    button.toolTip = "OpenHere — Open active Finder folder"
+                    button.toolTip = L10n.menuBarTooltip(config.language)
                 }
                 let menu = NSMenu()
                 menu.delegate = self
                 item.menu = menu
                 statusItem = item
+            } else {
+                statusItem?.button?.toolTip = L10n.menuBarTooltip(config.language)
             }
         } else if let item = statusItem {
             NSStatusBar.system.removeStatusItem(item)
@@ -164,6 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let config = ConfigStore.shared.loadConfig()
+        let lang = config.language
         let detected: [DetectedLauncher]
         let now = Date()
         if now.timeIntervalSince(lastAutoScanAt) > 10 {
@@ -175,7 +180,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let activeDir = FinderBridge.activeFinderDirectory() ?? NSHomeDirectory()
         let displayDir = (activeDir as NSString).abbreviatingWithTildeInPath
 
-        let header = NSMenuItem(title: "Finder: \(displayDir)", action: nil, keyEquivalent: "")
+        let header = NSMenuItem(title: L10n.finderPathHeader(displayDir, language: lang), action: nil, keyEquivalent: "")
         header.isEnabled = false
         menu.addItem(header)
         menu.addItem(.separator())
@@ -189,7 +194,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         if let defTerm = BuiltinRegistry.effectiveDefaultTerminal(config: config, detected: detected) {
             let item = makeLaunchMenuItem(
-                title: "Open in \(defTerm.launcher.name)",
+                title: L10n.openIn(defTerm.launcher.name, language: lang),
                 launcher: defTerm,
                 path: activeDir,
                 keyEquivalent: "t",
@@ -203,7 +208,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             for term in enabledTerminals {
                 sub.addItem(makeLaunchMenuItem(title: term.launcher.name, launcher: term, path: activeDir, showIcon: showIcons))
             }
-            let parent = NSMenuItem(title: "Open Terminal", action: nil, keyEquivalent: "")
+            let parent = NSMenuItem(title: L10n.openTerminal(lang), action: nil, keyEquivalent: "")
             if showIcons {
                 LauncherIconResolver.applyMenuImage(NSImage(systemSymbolName: "terminal", accessibilityDescription: nil), to: parent)
             }
@@ -216,7 +221,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             for ed in enabledEditors {
                 sub.addItem(makeLaunchMenuItem(title: ed.launcher.name, launcher: ed, path: activeDir, showIcon: showIcons))
             }
-            let parent = NSMenuItem(title: "Open With Editor", action: nil, keyEquivalent: "")
+            let parent = NSMenuItem(title: L10n.openWithEditor(lang), action: nil, keyEquivalent: "")
             if showIcons {
                 LauncherIconResolver.applyMenuImage(NSImage(systemSymbolName: "chevron.left.forwardslash.chevron.right", accessibilityDescription: nil), to: parent)
             }
@@ -229,7 +234,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             for agent in enabledAgents {
                 sub.addItem(makeLaunchMenuItem(title: agent.launcher.name, launcher: agent, path: activeDir, showIcon: showIcons))
             }
-            let parent = NSMenuItem(title: "Open AI Agent", action: nil, keyEquivalent: "")
+            let parent = NSMenuItem(title: L10n.openAIAgent(lang), action: nil, keyEquivalent: "")
             if showIcons {
                 LauncherIconResolver.applyMenuImage(NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil), to: parent)
             }
@@ -246,7 +251,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let newFileItem = NSMenuItem(title: "New File Here…", action: #selector(menuNewFile(_:)), keyEquivalent: "n")
+        let newFileItem = NSMenuItem(title: L10n.newFileHere(lang), action: #selector(menuNewFile(_:)), keyEquivalent: "n")
         newFileItem.target = self
         newFileItem.representedObject = activeDir
         if showIcons {
@@ -254,7 +259,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         menu.addItem(newFileItem)
 
-        let copyItem = NSMenuItem(title: "Copy Active Folder Path", action: #selector(menuCopyPath(_:)), keyEquivalent: "c")
+        let copyItem = NSMenuItem(title: L10n.copyActiveFolderPath(lang), action: #selector(menuCopyPath(_:)), keyEquivalent: "c")
         copyItem.target = self
         copyItem.representedObject = activeDir
         if showIcons {
@@ -264,11 +269,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         menu.addItem(.separator())
 
-        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(menuOpenSettings), keyEquivalent: ",")
+        let settingsItem = NSMenuItem(title: L10n.menuBarSettings(lang), action: #selector(menuOpenSettings), keyEquivalent: ",")
         settingsItem.target = self
         menu.addItem(settingsItem)
 
-        let quitItem = NSMenuItem(title: "Quit OpenHere", action: #selector(menuQuit), keyEquivalent: "q")
+        let quitItem = NSMenuItem(title: L10n.quitOpenHere(lang), action: #selector(menuQuit), keyEquivalent: "q")
         quitItem.target = self
         menu.addItem(quitItem)
     }
@@ -351,7 +356,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     func openSettingsWindow() {
         settingsViewModel.refresh()
+        let title = L10n.settingsWindowTitle(settingsViewModel.config.language)
         if let existing = settingsWindow {
+            existing.title = title
             existing.makeKeyAndOrderFront(nil)
             NSApp.activate(ignoringOtherApps: true)
             return
@@ -360,7 +367,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let view = SettingsView(vm: settingsViewModel)
         let hosting = NSHostingController(rootView: view)
         let window = NSWindow(contentViewController: hosting)
-        window.title = "OpenHere Settings"
+        window.title = title
         window.styleMask = [.titled, .closable, .miniaturizable]
         window.isReleasedWhenClosed = false
         window.center()
@@ -374,13 +381,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = ConfigStore.shared.loadConfig()
         newFileWindow?.close()
 
-        let view = NewFileSheetView(directory: directory, templates: config.newFileTemplates) { [weak self] in
+        let view = NewFileSheetView(
+            directory: directory,
+            templates: config.newFileTemplates,
+            language: config.language
+        ) { [weak self] in
             self?.newFileWindow?.close()
             self?.newFileWindow = nil
         }
         let hosting = NSHostingController(rootView: view)
         let panel = NSPanel(contentViewController: hosting)
-        panel.title = "New File"
+        panel.title = L10n.newFileWindowTitle(config.language)
         panel.styleMask = [.titled, .closable, .utilityWindow]
         panel.isFloatingPanel = true
         panel.level = .floating

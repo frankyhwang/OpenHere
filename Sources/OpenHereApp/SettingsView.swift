@@ -122,8 +122,8 @@ final class SettingsViewModel: ObservableObject {
 
         refreshExtensionStatus()
         statusNote = extensionEnabled
-            ? "Finder Extension enabled! Right-click in Finder or add OpenHere via View → Customize Toolbar."
-            : "Please enable OpenHere in System Settings → General → Login Items & Extensions → Finder Extensions."
+            ? L10n.statusExtensionEnabled(config.language)
+            : L10n.statusExtensionNeedsManualEnable(config.language)
     }
 
     func openSystemExtensionSettings() {
@@ -156,33 +156,35 @@ struct SettingsView: View {
     @State private var newTemplateName = ""
     @State private var newTemplateFile = ""
 
+    private var lang: AppLanguage { vm.config.language }
+
     var body: some View {
         TabView {
             generalTab
-                .tabItem { Label("General", systemImage: "gearshape") }
+                .tabItem { Label(L10n.tabGeneral(lang), systemImage: "gearshape") }
             launchersTab
-                .tabItem { Label("Apps & Agents", systemImage: "terminal") }
+                .tabItem { Label(L10n.tabAppsAndAgents(lang), systemImage: "terminal") }
             customTab
-                .tabItem { Label("Custom", systemImage: "bolt") }
+                .tabItem { Label(L10n.tabCustom(lang), systemImage: "bolt") }
             menuTab
-                .tabItem { Label("Menu & Files", systemImage: "filemenu.and.selection") }
+                .tabItem { Label(L10n.tabMenuAndFiles(lang), systemImage: "filemenu.and.selection") }
         }
         .padding(16)
-        .frame(width: 580, height: 470)
+        .frame(width: 600, height: 500)
     }
 
     private var generalTab: some View {
         Form {
-            Section("Finder Extension") {
+            Section(L10n.sectionFinderExtension(lang)) {
                 HStack {
                     Image(systemName: vm.extensionEnabled ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                         .foregroundStyle(vm.extensionEnabled ? .green : .orange)
-                    Text(vm.extensionEnabled ? "Finder Extension is active" : "Finder Extension is not enabled")
+                    Text(vm.extensionEnabled ? L10n.extensionActive(lang) : L10n.extensionNotEnabled(lang))
                     Spacer()
-                    Button(vm.extensionEnabled ? "Re-register" : "Enable Now") {
+                    Button(vm.extensionEnabled ? L10n.buttonReregister(lang) : L10n.buttonEnableNow(lang)) {
                         vm.enableExtensionNow()
                     }
-                    Button("System Settings") {
+                    Button(L10n.buttonSystemSettings(lang)) {
                         vm.openSystemExtensionSettings()
                     }
                 }
@@ -193,21 +195,21 @@ struct SettingsView: View {
                 }
             }
 
-            Section("Terminal Defaults") {
-                Picker("Default Terminal", selection: Binding(
+            Section(L10n.sectionTerminalDefaults(lang)) {
+                Picker(L10n.pickerDefaultTerminal(lang), selection: Binding(
                     get: { vm.config.defaultTerminalID ?? "__auto__" },
                     set: {
                         vm.config.defaultTerminalID = ($0 == "__auto__") ? nil : $0
                         vm.save()
                     }
                 )) {
-                    Text("Automatic (First Installed)").tag("__auto__")
+                    Text(L10n.automaticFirstInstalled(lang)).tag("__auto__")
                     ForEach(vm.terminals) { item in
                         Text(item.launcher.name).tag(item.id)
                     }
                 }
 
-                Picker("Rex Launch Mode", selection: Binding(
+                Picker(L10n.pickerRexLaunchMode(lang), selection: Binding(
                     get: { vm.config.rexLaunchMode },
                     set: {
                         vm.config.rexLaunchMode = $0
@@ -215,11 +217,11 @@ struct SettingsView: View {
                     }
                 )) {
                     ForEach(RexLaunchMode.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
+                        Text(mode.localizedName(for: lang)).tag(mode)
                     }
                 }
 
-                Picker("Toolbar Button Click", selection: Binding(
+                Picker(L10n.pickerToolbarClick(lang), selection: Binding(
                     get: { vm.config.toolbarClickMode },
                     set: {
                         vm.config.toolbarClickMode = $0
@@ -227,33 +229,46 @@ struct SettingsView: View {
                     }
                 )) {
                     ForEach(ToolbarClickMode.allCases, id: \.self) { mode in
-                        Text(mode.displayName).tag(mode)
+                        Text(mode.localizedName(for: lang)).tag(mode)
                     }
                 }
 
-                Picker("AI Agent Host Terminal", selection: Binding(
+                Picker(L10n.pickerAgentHostTerminal(lang), selection: Binding(
                     get: { vm.config.agentHostTerminalID ?? "__default__" },
                     set: {
                         vm.config.agentHostTerminalID = ($0 == "__default__") ? nil : $0
                         vm.save()
                     }
                 )) {
-                    Text("Same as Default Terminal").tag("__default__")
+                    Text(L10n.sameAsDefaultTerminal(lang)).tag("__default__")
                     ForEach(vm.terminals) { item in
                         Text(item.launcher.name).tag(item.id)
                     }
                 }
             }
 
-            Section("System Integration") {
-                Toggle("Show OpenHere in Menu Bar (works in iCloud & cloud drives)", isOn: Binding(
+            Section(L10n.sectionSystemIntegration(lang)) {
+                Picker(L10n.pickerLanguage(lang), selection: Binding(
+                    get: { vm.config.language },
+                    set: {
+                        vm.config.language = $0
+                        vm.statusNote = nil
+                        vm.save()
+                    }
+                )) {
+                    ForEach(AppLanguage.allCases, id: \.self) { option in
+                        Text(option.localizedName(in: lang)).tag(option)
+                    }
+                }
+
+                Toggle(L10n.toggleShowInMenuBar(lang), isOn: Binding(
                     get: { vm.config.showInMenuBar },
                     set: {
                         vm.config.showInMenuBar = $0
                         vm.save()
                     }
                 ))
-                Toggle("Global Hotkey ⌥⌘T (open active Finder folder in default terminal)", isOn: Binding(
+                Toggle(L10n.toggleGlobalHotkey(lang), isOn: Binding(
                     get: { vm.config.enableGlobalHotkey },
                     set: {
                         vm.config.enableGlobalHotkey = $0
@@ -268,7 +283,7 @@ struct SettingsView: View {
                         .font(.caption)
                         .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Rescan Installed Apps") {
+                    Button(L10n.buttonRescanApps(lang)) {
                         vm.refresh()
                     }
                 }
@@ -279,27 +294,27 @@ struct SettingsView: View {
 
     private var launchersTab: some View {
         List {
-            Section("Terminals (\(vm.terminals.count) detected)") {
+            Section(L10n.sectionTerminals(vm.terminals.count, language: lang)) {
                 ForEach(vm.terminals) { item in
                     launcherRow(item)
                 }
             }
-            Section("Editors & IDEs (\(vm.editors.count) detected)") {
+            Section(L10n.sectionEditors(vm.editors.count, language: lang)) {
                 ForEach(vm.editors) { item in
                     launcherRow(item)
                 }
             }
-            Section("CLI AI Agents (\(vm.agents.count) detected)") {
+            Section(L10n.sectionAgents(vm.agents.count, language: lang)) {
                 ForEach(vm.agents) { item in
                     launcherRow(item)
                 }
                 HStack(spacing: 8) {
-                    TextField("Name (e.g. Grok CLI)", text: $newAgentName)
+                    TextField(L10n.placeholderAgentName(lang), text: $newAgentName)
                         .textFieldStyle(.roundedBorder)
-                        .frame(width: 140)
-                    TextField("CLI or command (e.g. grok, aider --model ...)", text: $newAgentCommand)
+                        .frame(width: 145)
+                    TextField(L10n.placeholderAgentCommand(lang), text: $newAgentCommand)
                         .textFieldStyle(.roundedBorder)
-                    Button("Add Agent") {
+                    Button(L10n.buttonAddAgent(lang)) {
                         let name = newAgentName.trimmingCharacters(in: .whitespacesAndNewlines)
                         let cmd = newAgentCommand.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !name.isEmpty, !cmd.isEmpty else { return }
@@ -340,7 +355,7 @@ struct SettingsView: View {
                     Text(item.launcher.name)
                         .font(.body)
                     if !item.launcher.isBuiltin {
-                        Text("Custom")
+                        Text(L10n.badgeCustom(lang))
                             .font(.caption2)
                             .padding(.horizontal, 5)
                             .padding(.vertical, 1)
@@ -368,23 +383,23 @@ struct SettingsView: View {
 
     private var customTab: some View {
         VStack(alignment: .leading, spacing: 12) {
-            GroupBox("Add Custom Launcher") {
+            GroupBox(L10n.groupAddCustomLauncher(lang)) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        TextField("Display Name (e.g. Lazygit in Rex, Fork, My Agent)", text: $newCustomName)
-                        Picker("Category", selection: $newCustomCategory) {
-                            Text("Custom Action").tag(LauncherCategory.custom)
-                            Text("AI Agent").tag(LauncherCategory.agent)
-                            Text("Terminal").tag(LauncherCategory.terminal)
-                            Text("Editor").tag(LauncherCategory.editor)
+                        TextField(L10n.placeholderCustomName(lang), text: $newCustomName)
+                        Picker("", selection: $newCustomCategory) {
+                            Text(LauncherCategory.custom.localizedName(for: lang)).tag(LauncherCategory.custom)
+                            Text(LauncherCategory.agent.localizedName(for: lang)).tag(LauncherCategory.agent)
+                            Text(LauncherCategory.terminal.localizedName(for: lang)).tag(LauncherCategory.terminal)
+                            Text(LauncherCategory.editor.localizedName(for: lang)).tag(LauncherCategory.editor)
                         }
                         .labelsHidden()
                         .frame(width: 130)
                     }
                     if newCustomCategory != .agent {
                         HStack {
-                            TextField("App Path (optional, e.g. /Applications/Fork.app)", text: $newCustomAppPath)
-                            Button("Browse…") {
+                            TextField(L10n.placeholderCustomAppPath(lang), text: $newCustomAppPath)
+                            Button(L10n.buttonBrowse(lang)) {
                                 let panel = NSOpenPanel()
                                 panel.allowedContentTypes = [.applicationBundle]
                                 panel.directoryURL = URL(fileURLWithPath: "/Applications")
@@ -399,18 +414,18 @@ struct SettingsView: View {
                     }
                     TextField(
                         newCustomCategory == .agent
-                            ? "CLI or Command (e.g. grok, my-agent --model fast)"
-                            : "Or Shell Command (variables: {path}, {dir}, {name})",
+                            ? L10n.placeholderCustomAgentCommand(lang)
+                            : L10n.placeholderCustomShellCommand(lang),
                         text: $newCustomCommand
                     )
                     HStack {
                         Text(newCustomCategory == .agent
-                             ? "Runs interactively inside your selected AI Agent Host Terminal."
-                             : "Variables are automatically POSIX-escaped for safety.")
+                             ? L10n.hintCustomAgent(lang)
+                             : L10n.hintCustomShell(lang))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
-                        Button("Add") {
+                        Button(L10n.buttonAdd(lang)) {
                             let name = newCustomName.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !name.isEmpty else { return }
                             if newCustomCategory == .agent {
@@ -436,7 +451,7 @@ struct SettingsView: View {
 
             List {
                 if vm.config.customLaunchers.isEmpty {
-                    Text("No custom launchers yet.")
+                    Text(L10n.emptyCustomLaunchers(lang))
                         .foregroundStyle(.secondary)
                 } else {
                     ForEach(vm.config.customLaunchers) { launcher in
@@ -444,7 +459,7 @@ struct SettingsView: View {
                             VStack(alignment: .leading, spacing: 2) {
                                 HStack(spacing: 6) {
                                     Text(launcher.name).font(.headline)
-                                    Text(launcher.category.rawValue)
+                                    Text(launcher.category.localizedName(for: lang))
                                         .font(.caption2)
                                         .padding(.horizontal, 5)
                                         .padding(.vertical, 1)
@@ -472,24 +487,24 @@ struct SettingsView: View {
 
     private var menuTab: some View {
         Form {
-            Section("Finder Menu Items") {
-                Toggle("Collapse all items under single 'OpenHere' submenu", isOn: binding(\.collapseIntoSubmenu))
-                Toggle("Show 1-Click Default Terminal item", isOn: binding(\.showQuickDefaultTerminal))
-                Toggle("Show 'Open Terminal' submenu (all installed terminals)", isOn: binding(\.showTerminalsSubmenu))
-                Toggle("Show 'Open With Editor' submenu", isOn: binding(\.showEditorsSubmenu))
-                Toggle("Show 'Open AI Agent' submenu", isOn: binding(\.showAgentsSubmenu))
-                Toggle("Show 'New File…'", isOn: binding(\.showNewFile))
-                Toggle("Show 'Copy Path'", isOn: binding(\.showCopyPath))
-                Toggle("Show 'Copy Name'", isOn: binding(\.showCopyName))
-                Toggle("Show 'Go to Parent Folder'", isOn: binding(\.showGoToParent))
-                Toggle("Show App & Action Icons", isOn: binding(\.showMenuIcons))
+            Section(L10n.sectionFinderMenuItems(lang)) {
+                Toggle(L10n.toggleCollapseSubmenu(lang), isOn: binding(\.collapseIntoSubmenu))
+                Toggle(L10n.toggleQuickDefaultTerminal(lang), isOn: binding(\.showQuickDefaultTerminal))
+                Toggle(L10n.toggleTerminalsSubmenu(lang), isOn: binding(\.showTerminalsSubmenu))
+                Toggle(L10n.toggleEditorsSubmenu(lang), isOn: binding(\.showEditorsSubmenu))
+                Toggle(L10n.toggleAgentsSubmenu(lang), isOn: binding(\.showAgentsSubmenu))
+                Toggle(L10n.toggleShowNewFile(lang), isOn: binding(\.showNewFile))
+                Toggle(L10n.toggleShowCopyPath(lang), isOn: binding(\.showCopyPath))
+                Toggle(L10n.toggleShowCopyName(lang), isOn: binding(\.showCopyName))
+                Toggle(L10n.toggleShowGoToParent(lang), isOn: binding(\.showGoToParent))
+                Toggle(L10n.toggleShowMenuIcons(lang), isOn: binding(\.showMenuIcons))
             }
 
-            Section("New File Templates") {
+            Section(L10n.sectionNewFileTemplates(lang)) {
                 HStack {
-                    TextField("Label (e.g. Swift)", text: $newTemplateName)
-                    TextField("Filename (e.g. main.swift)", text: $newTemplateFile)
-                    Button("Add") {
+                    TextField(L10n.placeholderTemplateLabel(lang), text: $newTemplateName)
+                    TextField(L10n.placeholderTemplateFilename(lang), text: $newTemplateFile)
+                    Button(L10n.buttonAdd(lang)) {
                         let name = newTemplateName.trimmingCharacters(in: .whitespacesAndNewlines)
                         let file = newTemplateFile.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !name.isEmpty, !file.isEmpty else { return }

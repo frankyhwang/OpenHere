@@ -5,11 +5,28 @@ public enum OpenHereConstants {
     public static let appBundleID = "dev.openhere.app"
     public static let extensionBundleID = "dev.openhere.app.extension"
     public static let urlScheme = "openhere"
-    public static let version = "0.2.2"
+    public static let version = "0.2.3"
     public static let configDefaultsKey = "OpenHereConfigJSON"
     public static let cachedAppsDefaultsKey = "OpenHereDetectedAppsJSON"
     public static let configFileMTimeKey = "OpenHereConfigFileMTime"
     public static let activeFinderSentinel = "__OPENHERE_ACTIVE_FINDER__"
+}
+
+public enum AppLanguage: String, Codable, CaseIterable, Sendable {
+    case system = "system"
+    case english = "en"
+    case chineseSimplified = "zh-Hans"
+
+    public func localizedName(in displayLanguage: AppLanguage) -> String {
+        switch self {
+        case .system:
+            return L10n.isChinese(for: displayLanguage) ? "跟随系统" : "Follow System"
+        case .english:
+            return "English"
+        case .chineseSimplified:
+            return "简体中文"
+        }
+    }
 }
 
 public enum LauncherCategory: String, Codable, CaseIterable, Sendable {
@@ -17,6 +34,16 @@ public enum LauncherCategory: String, Codable, CaseIterable, Sendable {
     case editor
     case agent
     case custom
+
+    public func localizedName(for language: AppLanguage) -> String {
+        let zh = L10n.isChinese(for: language)
+        switch self {
+        case .terminal: return zh ? "终端" : "Terminal"
+        case .editor: return zh ? "编辑器" : "Editor"
+        case .agent: return "AI Agent"
+        case .custom: return zh ? "自定义命令" : "Custom Action"
+        }
+    }
 }
 
 public enum RexLaunchMode: String, Codable, CaseIterable, Sendable {
@@ -25,13 +52,18 @@ public enum RexLaunchMode: String, Codable, CaseIterable, Sendable {
     case newWindow = "new_window"
 
     public var displayName: String {
+        localizedName(for: .english)
+    }
+
+    public func localizedName(for language: AppLanguage) -> String {
+        let zh = L10n.isChinese(for: language)
         switch self {
         case .appNative:
-            return "Rex App (Native)"
+            return zh ? "Rex 原生打开 (推荐)" : "Rex App (Native)"
         case .newSession:
-            return "New Rex Session (rex new)"
+            return zh ? "新建 Rex 会话 (rex new)" : "New Rex Session (rex new)"
         case .newWindow:
-            return "New Rex Tab/Window (rex window new)"
+            return zh ? "新建 Rex 标签/窗口 (rex window new)" : "New Rex Tab/Window (rex window new)"
         }
     }
 }
@@ -41,11 +73,16 @@ public enum ToolbarClickMode: String, Codable, CaseIterable, Sendable {
     case showMenu = "menu"
 
     public var displayName: String {
+        localizedName(for: .english)
+    }
+
+    public func localizedName(for language: AppLanguage) -> String {
+        let zh = L10n.isChinese(for: language)
         switch self {
         case .directTerminal:
-            return "Open Default Terminal (⌥+Click for Menu)"
+            return zh ? "直接打开默认终端（按住 ⌥ 点击展开菜单）" : "Open Default Terminal (⌥+Click for Menu)"
         case .showMenu:
-            return "Show Full Menu (⌥+Click for Terminal)"
+            return zh ? "展开完整菜单（按住 ⌥ 点击打开终端）" : "Show Full Menu (⌥+Click for Terminal)"
         }
     }
 }
@@ -165,6 +202,7 @@ public struct MenuOptions: Codable, Equatable, Sendable {
 }
 
 public struct OpenHereConfig: Codable, Equatable, Sendable {
+    public var language: AppLanguage
     public var defaultTerminalID: String?
     public var agentHostTerminalID: String?
     public var rexLaunchMode: RexLaunchMode
@@ -177,6 +215,7 @@ public struct OpenHereConfig: Codable, Equatable, Sendable {
     public var showInMenuBar: Bool
 
     public init(
+        language: AppLanguage = .system,
         defaultTerminalID: String? = nil,
         agentHostTerminalID: String? = nil,
         rexLaunchMode: RexLaunchMode = .appNative,
@@ -188,6 +227,7 @@ public struct OpenHereConfig: Codable, Equatable, Sendable {
         enableGlobalHotkey: Bool = true,
         showInMenuBar: Bool = true
     ) {
+        self.language = language
         self.defaultTerminalID = defaultTerminalID
         self.agentHostTerminalID = agentHostTerminalID
         self.rexLaunchMode = rexLaunchMode
@@ -202,6 +242,7 @@ public struct OpenHereConfig: Codable, Equatable, Sendable {
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.language = try c.decodeIfPresent(AppLanguage.self, forKey: .language) ?? .system
         self.defaultTerminalID = try c.decodeIfPresent(String.self, forKey: .defaultTerminalID)
         self.agentHostTerminalID = try c.decodeIfPresent(String.self, forKey: .agentHostTerminalID)
         self.rexLaunchMode = try c.decodeIfPresent(RexLaunchMode.self, forKey: .rexLaunchMode) ?? .appNative

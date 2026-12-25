@@ -162,6 +162,7 @@ final class OpenHereCoreTests: XCTestCase {
         XCTAssertEqual(decoded.defaultTerminalID, "rex")
         XCTAssertEqual(decoded.rexLaunchMode, .newWindow)
         XCTAssertEqual(decoded.toolbarClickMode, .directTerminal)
+        XCTAssertEqual(decoded.language, .system)
         XCTAssertEqual(decoded.disabledLauncherIDs, ["terminal"])
         XCTAssertTrue(decoded.showInMenuBar)
     }
@@ -303,5 +304,18 @@ final class OpenHereCoreTests: XCTestCase {
 
         LauncherIconResolver.applyMenuImage(nil, to: item)
         XCTAssertNil(item.image)
+    }
+
+    func testEnglishAndChineseLocalization() {
+        XCTAssertFalse(L10n.isChinese(for: .english))
+        XCTAssertTrue(L10n.isChinese(for: .chineseSimplified))
+        XCTAssertEqual(L10n.openIn("Rex", language: .english), "Open in Rex")
+        XCTAssertEqual(L10n.openIn("Rex", language: .chineseSimplified), "在 Rex 中打开")
+        XCTAssertEqual(L10n.openAIAgent(.english), "Open AI Agent")
+        XCTAssertEqual(L10n.openAIAgent(.chineseSimplified), "打开 AI Agent")
+        XCTAssertEqual(L10n.settingsWindowTitle(.english), "OpenHere Settings")
+        XCTAssertEqual(L10n.settingsWindowTitle(.chineseSimplified), "OpenHere 设置")
+        XCTAssertEqual(RexLaunchMode.appNative.localizedName(for: .english), "Rex App (Native)")
+        XCTAssertEqual(RexLaunchMode.appNative.localizedName(for: .chineseSimplified), "Rex 原生打开 (推荐)")
     }
 }
