@@ -185,12 +185,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let enabledAgents = detected.filter { $0.launcher.category == .agent && config.isLauncherEnabled($0.id) }
         let enabledCustom = detected.filter { $0.launcher.category == .custom && config.isLauncherEnabled($0.id) }
 
+        let showIcons = config.menu.showMenuIcons
+
         if let defTerm = BuiltinRegistry.effectiveDefaultTerminal(config: config, detected: detected) {
             let item = makeLaunchMenuItem(
                 title: "Open in \(defTerm.launcher.name)",
                 launcher: defTerm,
                 path: activeDir,
-                keyEquivalent: "t"
+                keyEquivalent: "t",
+                showIcon: showIcons
             )
             menu.addItem(item)
         }
@@ -198,10 +201,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !enabledTerminals.isEmpty {
             let sub = NSMenu()
             for term in enabledTerminals {
-                sub.addItem(makeLaunchMenuItem(title: term.launcher.name, launcher: term, path: activeDir))
+                sub.addItem(makeLaunchMenuItem(title: term.launcher.name, launcher: term, path: activeDir, showIcon: showIcons))
             }
             let parent = NSMenuItem(title: "Open Terminal", action: nil, keyEquivalent: "")
-            parent.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
+            if showIcons {
+                LauncherIconResolver.applyMenuImage(NSImage(systemSymbolName: "terminal", accessibilityDescription: nil), to: parent)
+            }
             parent.submenu = sub
             menu.addItem(parent)
         }
@@ -209,10 +214,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !enabledEditors.isEmpty {
             let sub = NSMenu()
             for ed in enabledEditors {
-                sub.addItem(makeLaunchMenuItem(title: ed.launcher.name, launcher: ed, path: activeDir))
+                sub.addItem(makeLaunchMenuItem(title: ed.launcher.name, launcher: ed, path: activeDir, showIcon: showIcons))
             }
             let parent = NSMenuItem(title: "Open With Editor", action: nil, keyEquivalent: "")
-            parent.image = NSImage(systemSymbolName: "chevron.left.forwardslash.chevron.right", accessibilityDescription: nil)
+            if showIcons {
+                LauncherIconResolver.applyMenuImage(NSImage(systemSymbolName: "chevron.left.forwardslash.chevron.right", accessibilityDescription: nil), to: parent)
+            }
             parent.submenu = sub
             menu.addItem(parent)
         }
@@ -220,10 +227,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !enabledAgents.isEmpty {
             let sub = NSMenu()
             for agent in enabledAgents {
-                sub.addItem(makeLaunchMenuItem(title: agent.launcher.name, launcher: agent, path: activeDir))
+                sub.addItem(makeLaunchMenuItem(title: agent.launcher.name, launcher: agent, path: activeDir, showIcon: showIcons))
             }
             let parent = NSMenuItem(title: "Open AI Agent", action: nil, keyEquivalent: "")
-            parent.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+            if showIcons {
+                LauncherIconResolver.applyMenuImage(NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil), to: parent)
+            }
             parent.submenu = sub
             menu.addItem(parent)
         }
@@ -231,7 +240,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if !enabledCustom.isEmpty {
             menu.addItem(.separator())
             for custom in enabledCustom {
-                menu.addItem(makeLaunchMenuItem(title: custom.launcher.name, launcher: custom, path: activeDir))
+                menu.addItem(makeLaunchMenuItem(title: custom.launcher.name, launcher: custom, path: activeDir, showIcon: showIcons))
             }
         }
 
@@ -240,13 +249,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let newFileItem = NSMenuItem(title: "New File Here…", action: #selector(menuNewFile(_:)), keyEquivalent: "n")
         newFileItem.target = self
         newFileItem.representedObject = activeDir
-        newFileItem.image = NSImage(systemSymbolName: "doc.badge.plus", accessibilityDescription: nil)
+        if showIcons {
+            LauncherIconResolver.applyMenuImage(NSImage(systemSymbolName: "doc.badge.plus", accessibilityDescription: nil), to: newFileItem)
+        }
         menu.addItem(newFileItem)
 
         let copyItem = NSMenuItem(title: "Copy Active Folder Path", action: #selector(menuCopyPath(_:)), keyEquivalent: "c")
         copyItem.target = self
         copyItem.representedObject = activeDir
-        copyItem.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
+        if showIcons {
+            LauncherIconResolver.applyMenuImage(NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil), to: copyItem)
+        }
         menu.addItem(copyItem)
 
         menu.addItem(.separator())
@@ -264,12 +277,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         title: String,
         launcher: DetectedLauncher,
         path: String,
-        keyEquivalent: String = ""
+        keyEquivalent: String = "",
+        showIcon: Bool = true
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: #selector(menuLaunch(_:)), keyEquivalent: keyEquivalent)
         item.target = self
         item.representedObject = [launcher.id, path]
-        item.image = LauncherIconResolver.icon(for: launcher, in: .main, size: 16)
+        if showIcon {
+            LauncherIconResolver.applyMenuImage(
+                LauncherIconResolver.icon(for: launcher, in: .main, size: 16),
+                to: item
+            )
+        }
         return item
     }
 

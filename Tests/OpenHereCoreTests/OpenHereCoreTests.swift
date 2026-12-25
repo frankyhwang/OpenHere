@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import XCTest
 @testable import OpenHereCore
@@ -286,5 +287,21 @@ final class OpenHereCoreTests: XCTestCase {
             let hasTmpl = fm.fileExists(atPath: tmpl1x) && fm.fileExists(atPath: tmpl2x)
             XCTAssertTrue(hasColor || hasTmpl, "Missing official icon assets for agent '\(agent.id)'")
         }
+    }
+
+    func testApplyMenuImageSetsVisiblePreferenceOnMacOS27Plus() {
+        let item = NSMenuItem(title: "Claude Code", action: nil, keyEquivalent: "")
+        let img = NSImage(size: NSSize(width: 16, height: 16))
+        LauncherIconResolver.applyMenuImage(img, to: item)
+        XCTAssertNotNil(item.image)
+
+        let getter = Selector(("preferredImageVisibility"))
+        if item.responds(to: getter) {
+            let value = item.value(forKey: "preferredImageVisibility") as? Int
+            XCTAssertEqual(value, 1, "Expected NSMenuItemImageVisibilityVisible (1) on macOS 27+")
+        }
+
+        LauncherIconResolver.applyMenuImage(nil, to: item)
+        XCTAssertNil(item.image)
     }
 }

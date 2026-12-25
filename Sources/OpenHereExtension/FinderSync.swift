@@ -135,9 +135,9 @@ final class OpenHereFinderSync: FIFinderSync {
                 if let icon = Bundle(for: OpenHereFinderSync.self).image(forResource: "MenuBarIcon") {
                     icon.isTemplate = false
                     icon.size = NSSize(width: 16, height: 16)
-                    rootItem.image = icon
+                    LauncherIconResolver.applyMenuImage(icon, to: rootItem)
                 } else {
-                    rootItem.image = symbolIcon("terminal.fill")
+                    LauncherIconResolver.applyMenuImage(symbolIcon("terminal.fill"), to: rootItem)
                 }
             }
             rootItem.submenu = submenu
@@ -186,7 +186,7 @@ final class OpenHereFinderSync: FIFinderSync {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
         item.target = self
         item.tag = tag
-        item.image = image
+        LauncherIconResolver.applyMenuImage(image, to: item)
         return item
     }
 
@@ -228,7 +228,7 @@ final class OpenHereFinderSync: FIFinderSync {
                 ))
             }
             let parent = NSMenuItem(title: L10n.openTerminal, action: nil, keyEquivalent: "")
-            if showIcons { parent.image = symbolIcon("terminal") }
+            if showIcons { LauncherIconResolver.applyMenuImage(symbolIcon("terminal"), to: parent) }
             parent.submenu = sub
             result.append(parent)
         }
@@ -245,7 +245,7 @@ final class OpenHereFinderSync: FIFinderSync {
                 ))
             }
             let parent = NSMenuItem(title: L10n.openWithEditor, action: nil, keyEquivalent: "")
-            if showIcons { parent.image = symbolIcon("chevron.left.forwardslash.chevron.right") }
+            if showIcons { LauncherIconResolver.applyMenuImage(symbolIcon("chevron.left.forwardslash.chevron.right"), to: parent) }
             parent.submenu = sub
             result.append(parent)
         }
@@ -262,7 +262,7 @@ final class OpenHereFinderSync: FIFinderSync {
                 ))
             }
             let parent = NSMenuItem(title: L10n.openAIAgent, action: nil, keyEquivalent: "")
-            if showIcons { parent.image = symbolIcon("sparkles") }
+            if showIcons { LauncherIconResolver.applyMenuImage(symbolIcon("sparkles"), to: parent) }
             parent.submenu = sub
             result.append(parent)
         }
