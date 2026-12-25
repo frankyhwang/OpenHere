@@ -2,15 +2,37 @@ import AppKit
 import OpenHereCore
 import SwiftUI
 
+final class NewFileSheetModel: ObservableObject {
+    @Published var filename: String
+    @Published var selectedTemplateID: String
+    @Published var errorMessage: String?
+
+    init(templates: [NewFileTemplate]) {
+        self.filename = templates.first?.defaultFilename ?? "untitled.txt"
+        self.selectedTemplateID = templates.first?.id ?? "txt"
+    }
+}
+
 struct NewFileSheetView: View {
     let directory: String
     let templates: [NewFileTemplate]
     let language: AppLanguage
     let onClose: () -> Void
 
-    @State private var filename: String = "untitled.txt"
-    @State private var selectedTemplateID: String = "txt"
-    @State private var errorMessage: String?
+    @StateObject private var model: NewFileSheetModel
+
+    init(
+        directory: String,
+        templates: [NewFileTemplate],
+        language: AppLanguage,
+        onClose: @escaping () -> Void
+    ) {
+        self.directory = directory
+        self.templates = templates
+        self.language = language
+        self.onClose = onClose
+        _model = StateObject(wrappedValue: NewFileSheetModel(templates: templates))
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -34,22 +56,22 @@ struct NewFileSheetView: View {
                     HStack(spacing: 8) {
                         ForEach(templates) { tpl in
                             Button(tpl.name) {
-                                selectedTemplateID = tpl.id
-                                filename = tpl.defaultFilename
-                                errorMessage = nil
+                                model.selectedTemplateID = tpl.id
+                                model.filename = tpl.defaultFilename
+                                model.errorMessage = nil
                             }
                             .buttonStyle(.bordered)
-                            .tint(selectedTemplateID == tpl.id ? .accentColor : .secondary)
+                            .tint(model.selectedTemplateID == tpl.id ? .accentColor : .secondary)
                         }
                     }
                 }
             }
 
-            TextField(L10n.placeholderNewFilename(language), text: $filename)
+            TextField(L10n.placeholderNewFilename(language), text: $model.filename)
                 .textFieldStyle(.roundedBorder)
                 .onSubmit { createFile() }
 
-            if let errorMessage {
+            if let errorMessage = model.errorMessage {
                 Text(errorMessage)
                     .font(.caption)
                     .foregroundStyle(.red)
@@ -66,33 +88,27 @@ struct NewFileSheetView: View {
         }
         .padding(18)
         .frame(width: 420)
-        .onAppear {
-            if let first = templates.first {
-                selectedTemplateID = first.id
-                filename = first.defaultFilename
-            }
-        }
     }
 
     private func createFile() {
-        let trimmed = filename.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = model.filename.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else {
-            errorMessage = L10n.errorEmptyFilename(language)
+            model.errorMessage = L10n.errorEmptyFilename(language)
             return
         }
         guard !trimmed.contains("/") && trimmed != "." && trimmed != ".." else {
-            errorMessage = L10n.errorInvalidFilename(language)
+            model.errorMessage = L10n.errorInvalidFilename(language)
             return
         }
 
         let targetURL = URL(fileURLWithPath: directory).appendingPathComponent(trimmed)
         if FileManager.default.fileExists(atPath: targetURL.path) {
-            errorMessage = L10n.errorFileExists(trimmed, language: language)
+            model.errorMessage = L10n.errorFileExists(trimmed, language: language)
             return
         }
 
-        let templateContent = templates.first(where: { $0.id == selectedTemplateID && $0.defaultFilename == trimmed })?.content
-            ?? templates.first(where: { $0.id == selectedTemplateID })?.content
+        let templateContent = templates.first(where: { $0.id == model.selectedTemplateID && $0.defaultFilename == trimmed })?.content
+            ?? templates.first(where: { $0.id == model.selectedTemplateID })?.content
             ?? ""
 
         do {
@@ -103,7 +119,7 @@ struct NewFileSheetView: View {
             NSWorkspace.shared.activateFileViewerSelecting([targetURL])
             onClose()
         } catch {
-            errorMessage = error.localizedDescription
+            model.errorMessage = error.localizedDescription
         }
     }
 }

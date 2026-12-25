@@ -8,6 +8,15 @@ final class SettingsViewModel: ObservableObject {
     @Published var extensionEnabled: Bool = false
     @Published var statusNote: String?
 
+    @Published var newAgentName = ""
+    @Published var newAgentCommand = ""
+    @Published var newCustomName = ""
+    @Published var newCustomCategory: LauncherCategory = .custom
+    @Published var newCustomAppPath = ""
+    @Published var newCustomCommand = ""
+    @Published var newTemplateName = ""
+    @Published var newTemplateFile = ""
+
     init() {
         var cfg = ConfigStore.shared.loadConfig()
         Self.syncLaunchAtLoginFromSystem(&cfg)
@@ -173,14 +182,6 @@ final class SettingsViewModel: ObservableObject {
 
 struct SettingsView: View {
     @ObservedObject var vm: SettingsViewModel
-    @State private var newAgentName = ""
-    @State private var newAgentCommand = ""
-    @State private var newCustomName = ""
-    @State private var newCustomCategory: LauncherCategory = .custom
-    @State private var newCustomAppPath = ""
-    @State private var newCustomCommand = ""
-    @State private var newTemplateName = ""
-    @State private var newTemplateFile = ""
 
     private var lang: AppLanguage { vm.config.language }
 
@@ -340,21 +341,21 @@ struct SettingsView: View {
                     launcherRow(item)
                 }
                 HStack(spacing: 8) {
-                    TextField(L10n.placeholderAgentName(lang), text: $newAgentName)
+                    TextField(L10n.placeholderAgentName(lang), text: $vm.newAgentName)
                         .textFieldStyle(.roundedBorder)
                         .frame(width: 145)
-                    TextField(L10n.placeholderAgentCommand(lang), text: $newAgentCommand)
+                    TextField(L10n.placeholderAgentCommand(lang), text: $vm.newAgentCommand)
                         .textFieldStyle(.roundedBorder)
                     Button(L10n.buttonAddAgent(lang)) {
-                        let name = newAgentName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let cmd = newAgentCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let name = vm.newAgentName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let cmd = vm.newAgentCommand.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !name.isEmpty, !cmd.isEmpty else { return }
                         vm.addCustomAgent(name: name, command: cmd)
-                        newAgentName = ""
-                        newAgentCommand = ""
+                        vm.newAgentName = ""
+                        vm.newAgentCommand = ""
                     }
-                    .disabled(newAgentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                              newAgentCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                    .disabled(vm.newAgentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              vm.newAgentCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 }
                 .padding(.vertical, 2)
             }
@@ -417,8 +418,8 @@ struct SettingsView: View {
             GroupBox(L10n.groupAddCustomLauncher(lang)) {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        TextField(L10n.placeholderCustomName(lang), text: $newCustomName)
-                        Picker("", selection: $newCustomCategory) {
+                        TextField(L10n.placeholderCustomName(lang), text: $vm.newCustomName)
+                        Picker("", selection: $vm.newCustomCategory) {
                             Text(LauncherCategory.custom.localizedName(for: lang)).tag(LauncherCategory.custom)
                             Text(LauncherCategory.agent.localizedName(for: lang)).tag(LauncherCategory.agent)
                             Text(LauncherCategory.terminal.localizedName(for: lang)).tag(LauncherCategory.terminal)
@@ -427,54 +428,54 @@ struct SettingsView: View {
                         .labelsHidden()
                         .frame(width: 130)
                     }
-                    if newCustomCategory != .agent {
+                    if vm.newCustomCategory != .agent {
                         HStack {
-                            TextField(L10n.placeholderCustomAppPath(lang), text: $newCustomAppPath)
+                            TextField(L10n.placeholderCustomAppPath(lang), text: $vm.newCustomAppPath)
                             Button(L10n.buttonBrowse(lang)) {
                                 let panel = NSOpenPanel()
                                 panel.allowedContentTypes = [.applicationBundle]
                                 panel.directoryURL = URL(fileURLWithPath: "/Applications")
                                 if panel.runModal() == .OK, let url = panel.url {
-                                    newCustomAppPath = url.path
-                                    if newCustomName.isEmpty {
-                                        newCustomName = url.deletingPathExtension().lastPathComponent
+                                    vm.newCustomAppPath = url.path
+                                    if vm.newCustomName.isEmpty {
+                                        vm.newCustomName = url.deletingPathExtension().lastPathComponent
                                     }
                                 }
                             }
                         }
                     }
                     TextField(
-                        newCustomCategory == .agent
+                        vm.newCustomCategory == .agent
                             ? L10n.placeholderCustomAgentCommand(lang)
                             : L10n.placeholderCustomShellCommand(lang),
-                        text: $newCustomCommand
+                        text: $vm.newCustomCommand
                     )
                     HStack {
-                        Text(newCustomCategory == .agent
+                        Text(vm.newCustomCategory == .agent
                              ? L10n.hintCustomAgent(lang)
                              : L10n.hintCustomShell(lang))
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button(L10n.buttonAdd(lang)) {
-                            let name = newCustomName.trimmingCharacters(in: .whitespacesAndNewlines)
+                            let name = vm.newCustomName.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !name.isEmpty else { return }
-                            if newCustomCategory == .agent {
-                                vm.addCustomAgent(name: name, command: newCustomCommand)
+                            if vm.newCustomCategory == .agent {
+                                vm.addCustomAgent(name: name, command: vm.newCustomCommand)
                             } else {
                                 vm.addCustomLauncher(
                                     name: name,
-                                    category: newCustomCategory,
-                                    appPath: newCustomAppPath.trimmingCharacters(in: .whitespacesAndNewlines),
-                                    commandTemplate: newCustomCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+                                    category: vm.newCustomCategory,
+                                    appPath: vm.newCustomAppPath.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    commandTemplate: vm.newCustomCommand.trimmingCharacters(in: .whitespacesAndNewlines)
                                 )
                             }
-                            newCustomName = ""
-                            newCustomAppPath = ""
-                            newCustomCommand = ""
+                            vm.newCustomName = ""
+                            vm.newCustomAppPath = ""
+                            vm.newCustomCommand = ""
                         }
-                        .disabled(newCustomName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
-                                  (newCustomAppPath.isEmpty && newCustomCommand.isEmpty))
+                        .disabled(vm.newCustomName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                                  (vm.newCustomAppPath.isEmpty && vm.newCustomCommand.isEmpty))
                     }
                 }
                 .padding(6)
@@ -533,16 +534,16 @@ struct SettingsView: View {
 
             Section(L10n.sectionNewFileTemplates(lang)) {
                 HStack {
-                    TextField(L10n.placeholderTemplateLabel(lang), text: $newTemplateName)
-                    TextField(L10n.placeholderTemplateFilename(lang), text: $newTemplateFile)
+                    TextField(L10n.placeholderTemplateLabel(lang), text: $vm.newTemplateName)
+                    TextField(L10n.placeholderTemplateFilename(lang), text: $vm.newTemplateFile)
                     Button(L10n.buttonAdd(lang)) {
-                        let name = newTemplateName.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let file = newTemplateFile.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let name = vm.newTemplateName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let file = vm.newTemplateFile.trimmingCharacters(in: .whitespacesAndNewlines)
                         guard !name.isEmpty, !file.isEmpty else { return }
                         vm.config.newFileTemplates.append(NewFileTemplate(name: name, defaultFilename: file))
                         vm.save()
-                        newTemplateName = ""
-                        newTemplateFile = ""
+                        vm.newTemplateName = ""
+                        vm.newTemplateFile = ""
                     }
                 }
                 ForEach(vm.config.newFileTemplates) { tpl in

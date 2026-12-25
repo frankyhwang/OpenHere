@@ -13,7 +13,8 @@ PLUGIN_FLAGS=()
 for dir in \
   "${PLATFORM_PATH:+$PLATFORM_PATH/Developer/usr/lib/swift/host/plugins}" \
   "${DEV_DIR:+$DEV_DIR/Platforms/MacOSX.platform/Developer/usr/lib/swift/host/plugins}" \
-  "${DEV_DIR:+$DEV_DIR/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins}"; do
+  "${DEV_DIR:+$DEV_DIR/Toolchains/XcodeDefault.xctoolchain/usr/lib/swift/host/plugins}" \
+  "${DEV_DIR:+$DEV_DIR/usr/lib/swift/host/plugins}"; do
   if [ -n "$dir" ] && [ -d "$dir" ]; then
     PLUGIN_FLAGS+=(-plugin-path "$dir")
   fi
@@ -62,7 +63,7 @@ echo "  -> Compiling OpenHere.app..."
 swiftc -O \
   -target "$TARGET" \
   -sdk "$SDK_PATH" \
-  "${PLUGIN_FLAGS[@]}" \
+  ${PLUGIN_FLAGS[@]+"${PLUGIN_FLAGS[@]}"} \
   -I "$OUT_DIR/obj" \
   -L "$OUT_DIR/obj" \
   -lOpenHereCore \
