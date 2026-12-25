@@ -26,6 +26,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private var newFileWindow: NSWindow?
     private let settingsViewModel = SettingsViewModel()
     private var launchedViaURL = false
+    private var lastAutoScanAt: Date = .distantPast
 
     static func main() {
         let app = NSApplication.shared
@@ -163,7 +164,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
         let config = ConfigStore.shared.loadConfig()
-        let detected = ConfigStore.shared.loadDetectedLaunchers() ?? ConfigStore.shared.refreshDetectedLaunchers(config: config)
+        let detected: [DetectedLauncher]
+        let now = Date()
+        if now.timeIntervalSince(lastAutoScanAt) > 10 {
+            lastAutoScanAt = now
+            detected = ConfigStore.shared.refreshDetectedLaunchers(config: config)
+        } else {
+            detected = ConfigStore.shared.loadDetectedLaunchers() ?? ConfigStore.shared.refreshDetectedLaunchers(config: config)
+        }
         let activeDir = FinderBridge.activeFinderDirectory() ?? NSHomeDirectory()
         let displayDir = (activeDir as NSString).abbreviatingWithTildeInPath
 

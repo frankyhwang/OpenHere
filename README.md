@@ -30,8 +30,8 @@ OpenHere is a zero-dependency Swift / SwiftUI successor to OpenInTerminal and Go
 - **Auto-Detected Launchers**
   - **Terminals**: Rex, Ghostty, iTerm2, Warp, WezTerm, kitty, Alacritty, Tabby, WeTERM, Otty, Hyper, Terminal
   - **Editors & IDEs**: VS Code, Cursor, Windsurf, Zed, Xcode, CLion, IntelliJ IDEA, PyCharm, WebStorm, GoLand, RustRover, Android Studio, Sublime Text, CodeBuddy CN, Nova, VSCodium
-  - **CLI AI Agents**: Claude Code (`claude`), Codex CLI (`codex`), Gemini CLI (`gemini`) — launched directly inside Rex, iTerm2, Ghostty, WezTerm, kitty, or Terminal at the current folder
-- **Custom Launchers**: Add any `.app` bundle or custom shell command using safe `{path}`, `{dir}`, `{name}` placeholders
+  - **CLI AI Agents**: Claude Code (`claude`), Codex CLI (`codex`), Grok CLI (`grok`), Gemini CLI (`gemini`), Cursor Agent (`cursor-agent`), OpenCode (`opencode`), Aider (`aider`), Goose (`goose`), Amp (`amp`), Qwen Code (`qwen`), Kimi CLI (`kimi`), Factory Droid (`droid`), GitHub Copilot CLI (`copilot`) — launched directly inside Rex, iTerm2, Ghostty, WezTerm, kitty, or Terminal at the current folder
+- **Extensible AI Agents & Custom Launchers**: Register any new CLI AI agent via Settings or `openhere agent add "My Agent" "my-agent --fast"`, add any `.app` bundle or custom shell command using safe `{path}`, `{dir}`, `{name}` placeholders, or edit `~/.config/openhere/config.json` directly (auto-synced)
 - **Finder Utilities**: New File… (with customizable templates), Copy Path, Copy Name, Go to Parent Folder
 - **Native Localization**: Automatically adapts between English and Simplified Chinese
 
@@ -75,9 +75,14 @@ To add the **Finder Toolbar button**: open Finder → **View → Customize Toolb
 ```bash
 openhere doctor                         # Verify extension status & detected apps
 openhere list                           # List all detected terminals, editors & AI agents
+openhere refresh                        # Sync ~/.config/openhere/config.json & rescan newly installed tools
+openhere agent list                     # List built-in & custom CLI AI agents
+openhere agent add "My Agent" my-cli    # Register a new CLI AI agent (supports extra flags too)
+openhere agent remove my-cli            # Remove a custom CLI AI agent
 openhere default rex                    # Set default terminal (rex, iterm, ghostty, terminal, auto)
 openhere rex-mode new_window            # Rex mode: app_native | new_session | new_window
-openhere open . --with claude           # Launch Claude Code in current directory
+openhere toolbar-mode direct            # Toolbar click: direct (⌥+Click for menu) | menu
+openhere open . --with grok             # Launch Grok CLI in current directory
 openhere settings                       # Open SwiftUI Settings window
 openhere disable                        # Disable Finder extension
 ```

@@ -164,4 +164,98 @@ final class OpenHereCoreTests: XCTestCase {
         XCTAssertEqual(decoded.disabledLauncherIDs, ["terminal"])
         XCTAssertTrue(decoded.showInMenuBar)
     }
+
+    func testBuiltinAgentsIncludePopularCLIs() {
+        let ids = Set(BuiltinRegistry.agents.map(\.id))
+        for expected in ["claude", "codex", "grok", "gemini", "cursor-agent", "opencode", "aider", "goose", "amp", "qwen", "kimi", "droid", "copilot"] {
+            XCTAssertTrue(ids.contains(expected), "Missing built-in agent: \(expected)")
+        }
+    }
+
+    func testCustomAgentWithArgumentsInRexAndITerm() {
+        let rex = DetectedLauncher(
+            launcher: BuiltinRegistry.terminals.first(where: { $0.id == "rex" })!,
+            resolvedAppPath: "/Applications/Rex.app",
+            resolvedCLIPath: "/opt/rex/rex"
+        )
+        let iterm = DetectedLauncher(
+            launcher: BuiltinRegistry.terminals.first(where: { $0.id == "iterm" })!,
+            resolvedAppPath: "/Applications/iTerm.app",
+            resolvedCLIPath: nil
+        )
+        let customAgent = DetectedLauncher(
+            launcher: Launcher(
+                id: "agent-grok-fast",
+                name: "Grok Fast",
+                category: .agent,
+                cliBinary: "grok",
+                commandTemplate: "grok --model grok-4",
+                isBuiltin: false
+            ),
+            resolvedAppPath: nil,
+            resolvedCLIPath: "/Users/test/.local/bin/grok"
+        )
+
+        var cfg = OpenHereConfig()
+        cfg.defaultTerminalID = "rex"
+        cfg.rexLaunchMode = .newWindow
+
+        let rexPlan = LaunchCommandBuilder.buildPlan(
+            for: customAgent,
+            targetPath: "/tmp/demo",
+            config: cfg,
+            allDetected: [rex, iterm, customAgent]
+        )
+        XCTAssertEqual(
+            rexPlan,
+            .runProcess(
+                executable: "/opt/rex/rex",
+                arguments: ["window", "new", "demo-grok-fast", "--cwd", "/tmp/demo", "--interactive", "--keep-open", "--", "/bin/zsh", "-ilc", "grok --model grok-4"],
+                workingDirectory: "/tmp/demo",
+                activateAppPath: "/Applications/Rex.app"
+            )
+        )
+
+        cfg.agentHostTerminalID = "iterm"
+        let itermPlan = LaunchCommandBuilder.buildPlan(
+            for: customAgent,
+            targetPath: "/tmp/my dir",
+            config: cfg,
+            allDetected: [rex, iterm, customAgent]
+        )
+        if case let .runAppleScript(script) = itermPlan {
+            XCTAssertTrue(script.contains("cd '/tmp/my dir' && grok --model grok-4"))
+        } else {
+            XCTFail("Expected AppleScript plan for iTerm2, got \(String(describing: itermPlan))")
+        }
+    }
+
+    func testConfigStoreSyncsExternalConfigFileEdit() throws {
+        let suite = "dev.openhere.test.\(UUID().uuidString)"
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let configFile = tempDir.appendingPathComponent("config.json")
+        defer {
+            UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+            try? FileManager.default.removeItem(at: tempDir)
+        }
+
+        let store = ConfigStore(suiteName: suite, mirrorToConfigFile: true, configFileURL: configFile)
+        var initial = OpenHereConfig()
+        initial.defaultTerminalID = "rex"
+        store.saveConfig(initial)
+
+        // Simulate external edit of ~/.config/openhere/config.json with a newer mtime
+        var edited = initial
+        edited.customLaunchers.append(
+            Launcher(id: "agent-mybot", name: "MyBot", category: .agent, cliBinary: "mybot", isBuiltin: false)
+        )
+        let data = try JSONEncoder().encode(edited)
+        try data.write(to: configFile)
+        let future = Date().addingTimeInterval(5)
+        try FileManager.default.setAttributes([.modificationDate: future], ofItemAtPath: configFile.path)
+
+        let reloaded = store.loadConfig()
+        XCTAssertEqual(reloaded.customLaunchers.count, 1)
+        XCTAssertEqual(reloaded.customLaunchers.first?.id, "agent-mybot")
+    }
 }

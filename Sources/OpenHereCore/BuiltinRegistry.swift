@@ -41,7 +41,17 @@ public struct BuiltinRegistry: Sendable {
     public static let agents: [Launcher] = [
         Launcher(id: "claude", name: "Claude Code", category: .agent, cliBinary: "claude", iconSymbol: "sparkles"),
         Launcher(id: "codex", name: "Codex CLI", category: .agent, cliBinary: "codex", iconSymbol: "cpu"),
-        Launcher(id: "gemini", name: "Gemini CLI", category: .agent, cliBinary: "gemini", iconSymbol: "wand.and.stars")
+        Launcher(id: "grok", name: "Grok CLI", category: .agent, cliBinary: "grok", iconSymbol: "bolt.circle"),
+        Launcher(id: "gemini", name: "Gemini CLI", category: .agent, cliBinary: "gemini", iconSymbol: "wand.and.stars"),
+        Launcher(id: "cursor-agent", name: "Cursor Agent", category: .agent, cliBinary: "cursor-agent", iconSymbol: "cursorarrow.rays"),
+        Launcher(id: "opencode", name: "OpenCode", category: .agent, cliBinary: "opencode", iconSymbol: "chevron.left.forwardslash.chevron.right"),
+        Launcher(id: "aider", name: "Aider", category: .agent, cliBinary: "aider", iconSymbol: "bubble.left.and.text.bubble.right"),
+        Launcher(id: "goose", name: "Goose", category: .agent, cliBinary: "goose", iconSymbol: "bird"),
+        Launcher(id: "amp", name: "Amp", category: .agent, cliBinary: "amp", iconSymbol: "bolt.fill"),
+        Launcher(id: "qwen", name: "Qwen Code", category: .agent, cliBinary: "qwen", iconSymbol: "sparkles"),
+        Launcher(id: "kimi", name: "Kimi CLI", category: .agent, cliBinary: "kimi", iconSymbol: "moon.stars"),
+        Launcher(id: "droid", name: "Factory Droid", category: .agent, cliBinary: "droid", iconSymbol: "cpu.fill"),
+        Launcher(id: "copilot", name: "GitHub Copilot CLI", category: .agent, cliBinary: "copilot", iconSymbol: "person.badge.shield.checkmark")
     ]
 
     public static var allBuiltins: [Launcher] {

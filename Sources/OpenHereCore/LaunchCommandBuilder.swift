@@ -63,6 +63,20 @@ public enum LaunchCommandBuilder {
             guard let hostTerminal = BuiltinRegistry.effectiveAgentHostTerminal(config: config, detected: allDetected) else {
                 return nil
             }
+            if let template = launcher.commandTemplate?.trimmingCharacters(in: .whitespacesAndNewlines), !template.isEmpty {
+                let name = (targetPath as NSString).lastPathComponent
+                let rendered = template
+                    .replacingOccurrences(of: "{path}", with: shellQuote(targetPath))
+                    .replacingOccurrences(of: "{dir}", with: shellQuote(dir))
+                    .replacingOccurrences(of: "{name}", with: shellQuote(name))
+                return buildAgentCommandInTerminalPlan(
+                    shellCommand: rendered,
+                    agentName: launcher.name,
+                    hostTerminal: hostTerminal,
+                    directory: dir,
+                    config: config
+                )
+            }
             let agentCommand = detected.resolvedCLIPath ?? launcher.cliBinary ?? launcher.id
             return buildAgentInTerminalPlan(
                 agentExecutable: agentCommand,
@@ -236,6 +250,85 @@ public enum LaunchCommandBuilder {
 
         // Fallback (Terminal.app and terminals without direct -e CLI): safe AppleScript in Terminal.app
         let cmd = "cd \(quotedDir) && \(quotedBin)"
+        let escapedCmd = appleScriptEscape(cmd)
+        let script = """
+        tell application "Terminal"
+            activate
+            do script "\(escapedCmd)"
+        end tell
+        """
+        return .runAppleScript(script: script)
+    }
+
+    /// Launches a custom AI agent command line (e.g. `grok --model grok-4`) inside the host terminal.
+    public static func buildAgentCommandInTerminalPlan(
+        shellCommand: String,
+        agentName: String,
+        hostTerminal: DetectedLauncher,
+        directory: String,
+        config: OpenHereConfig
+    ) -> LaunchPlan? {
+        let hostID = hostTerminal.id
+        let quotedDir = shellQuote(directory)
+
+        if hostID == "rex", let rexCLI = hostTerminal.resolvedCLIPath {
+            let folderName = sanitizeRexLabel((directory as NSString).lastPathComponent)
+            let agentSlug = sanitizeRexLabel(agentName)
+            let label = folderName.isEmpty ? agentSlug : "\(folderName)-\(agentSlug)"
+            let subcmd: [String] = (config.rexLaunchMode == .newWindow)
+                ? ["window", "new", label, "--cwd", directory, "--interactive", "--keep-open", "--", "/bin/zsh", "-ilc", shellCommand]
+                : ["new", label, "--cwd", directory, "--interactive", "--keep-open", "--", "/bin/zsh", "-ilc", shellCommand]
+            return .runProcess(
+                executable: rexCLI,
+                arguments: subcmd,
+                workingDirectory: directory,
+                activateAppPath: hostTerminal.resolvedAppPath
+            )
+        }
+
+        if hostID == "iterm" {
+            let cmd = "cd \(quotedDir) && \(shellCommand)"
+            let escapedCmd = appleScriptEscape(cmd)
+            let script = """
+            tell application "iTerm"
+                activate
+                set newWindow to (create window with default profile)
+                tell current session of newWindow
+                    write text "\(escapedCmd)"
+                end tell
+            end tell
+            """
+            return .runAppleScript(script: script)
+        }
+
+        if hostID == "ghostty", let cli = hostTerminal.resolvedCLIPath {
+            return .runProcess(
+                executable: cli,
+                arguments: ["--working-directory=\(directory)", "-e", "/bin/zsh", "-ilc", "\(shellCommand); exec /bin/zsh -il"],
+                workingDirectory: directory,
+                activateAppPath: hostTerminal.resolvedAppPath
+            )
+        }
+
+        if hostID == "wezterm", let cli = hostTerminal.resolvedCLIPath {
+            return .runProcess(
+                executable: cli,
+                arguments: ["start", "--cwd", directory, "--", "/bin/zsh", "-ilc", "\(shellCommand); exec /bin/zsh -il"],
+                workingDirectory: directory,
+                activateAppPath: hostTerminal.resolvedAppPath
+            )
+        }
+
+        if hostID == "kitty", let cli = hostTerminal.resolvedCLIPath {
+            return .runProcess(
+                executable: cli,
+                arguments: ["--single-instance", "--directory", directory, "/bin/zsh", "-ilc", "\(shellCommand); exec /bin/zsh -il"],
+                workingDirectory: directory,
+                activateAppPath: hostTerminal.resolvedAppPath
+            )
+        }
+
+        let cmd = "cd \(quotedDir) && \(shellCommand)"
         let escapedCmd = appleScriptEscape(cmd)
         let script = """
         tell application "Terminal"

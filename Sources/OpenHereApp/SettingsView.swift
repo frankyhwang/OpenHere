@@ -36,22 +36,50 @@ final class SettingsViewModel: ObservableObject {
         save()
     }
 
-    func addCustomLauncher(name: String, appPath: String?, commandTemplate: String?) {
+    func addCustomLauncher(
+        name: String,
+        category: LauncherCategory = .custom,
+        appPath: String? = nil,
+        cliBinary: String? = nil,
+        commandTemplate: String? = nil
+    ) {
         let slug = name.lowercased()
             .replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
             .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
-        let id = "custom-\(slug.isEmpty ? UUID().uuidString.prefix(6).lowercased() : slug)-\(Int(Date().timeIntervalSince1970) % 10000)"
+        let prefix = category == .agent ? "agent" : "custom"
+        let id = "\(prefix)-\(slug.isEmpty ? UUID().uuidString.prefix(6).lowercased() : slug)-\(Int(Date().timeIntervalSince1970) % 10000)"
+        let symbol: String
+        switch category {
+        case .terminal: symbol = "terminal"
+        case .editor: symbol = "chevron.left.forwardslash.chevron.right"
+        case .agent: symbol = "sparkles"
+        case .custom: symbol = "bolt.fill"
+        }
         let launcher = Launcher(
             id: id,
             name: name,
-            category: .custom,
+            category: category,
             appPath: appPath?.isEmpty == true ? nil : appPath,
+            cliBinary: cliBinary?.isEmpty == true ? nil : cliBinary,
             commandTemplate: commandTemplate?.isEmpty == true ? nil : commandTemplate,
-            iconSymbol: "bolt.fill",
+            iconSymbol: symbol,
             isBuiltin: false
         )
         config.customLaunchers.append(launcher)
         save()
+    }
+
+    func addCustomAgent(name: String, command: String) {
+        let trimmed = command.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+        let hasArgs = trimmed.rangeOfCharacter(from: .whitespaces) != nil
+        let firstToken = trimmed.split(whereSeparator: { $0.isWhitespace }).first.map(String.init)
+        addCustomLauncher(
+            name: name,
+            category: .agent,
+            cliBinary: firstToken,
+            commandTemplate: hasArgs ? trimmed : nil
+        )
     }
 
     func removeCustomLauncher(id: String) {
@@ -119,7 +147,10 @@ final class SettingsViewModel: ObservableObject {
 
 struct SettingsView: View {
     @ObservedObject var vm: SettingsViewModel
+    @State private var newAgentName = ""
+    @State private var newAgentCommand = ""
     @State private var newCustomName = ""
+    @State private var newCustomCategory: LauncherCategory = .custom
     @State private var newCustomAppPath = ""
     @State private var newCustomCommand = ""
     @State private var newTemplateName = ""
@@ -262,6 +293,24 @@ struct SettingsView: View {
                 ForEach(vm.agents) { item in
                     launcherRow(item)
                 }
+                HStack(spacing: 8) {
+                    TextField("Name (e.g. Grok CLI)", text: $newAgentName)
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 140)
+                    TextField("CLI or command (e.g. grok, aider --model ...)", text: $newAgentCommand)
+                        .textFieldStyle(.roundedBorder)
+                    Button("Add Agent") {
+                        let name = newAgentName.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let cmd = newAgentCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+                        guard !name.isEmpty, !cmd.isEmpty else { return }
+                        vm.addCustomAgent(name: name, command: cmd)
+                        newAgentName = ""
+                        newAgentCommand = ""
+                    }
+                    .disabled(newAgentName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ||
+                              newAgentCommand.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                }
+                .padding(.vertical, 2)
             }
         }
     }
@@ -285,15 +334,33 @@ struct SettingsView: View {
             }
 
             VStack(alignment: .leading, spacing: 2) {
-                Text(item.launcher.name)
-                    .font(.body)
-                Text(item.resolvedAppPath ?? item.resolvedCLIPath ?? "")
+                HStack(spacing: 6) {
+                    Text(item.launcher.name)
+                        .font(.body)
+                    if !item.launcher.isBuiltin {
+                        Text("Custom")
+                            .font(.caption2)
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(Color.accentColor.opacity(0.15))
+                            .cornerRadius(4)
+                    }
+                }
+                Text(item.launcher.commandTemplate ?? item.resolvedAppPath ?? item.resolvedCLIPath ?? item.launcher.cliBinary ?? "")
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
             Spacer()
+            if !item.launcher.isBuiltin {
+                Button(role: .destructive) {
+                    vm.removeCustomLauncher(id: item.id)
+                } label: {
+                    Image(systemName: "trash")
+                }
+                .buttonStyle(.borderless)
+            }
         }
     }
 
@@ -301,35 +368,59 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 12) {
             GroupBox("Add Custom Launcher") {
                 VStack(alignment: .leading, spacing: 8) {
-                    TextField("Display Name (e.g. Lazygit in Rex, Fork, My Script)", text: $newCustomName)
                     HStack {
-                        TextField("App Path (optional, e.g. /Applications/Fork.app)", text: $newCustomAppPath)
-                        Button("Browse…") {
-                            let panel = NSOpenPanel()
-                            panel.allowedContentTypes = [.applicationBundle]
-                            panel.directoryURL = URL(fileURLWithPath: "/Applications")
-                            if panel.runModal() == .OK, let url = panel.url {
-                                newCustomAppPath = url.path
-                                if newCustomName.isEmpty {
-                                    newCustomName = url.deletingPathExtension().lastPathComponent
+                        TextField("Display Name (e.g. Lazygit in Rex, Fork, My Agent)", text: $newCustomName)
+                        Picker("Category", selection: $newCustomCategory) {
+                            Text("Custom Action").tag(LauncherCategory.custom)
+                            Text("AI Agent").tag(LauncherCategory.agent)
+                            Text("Terminal").tag(LauncherCategory.terminal)
+                            Text("Editor").tag(LauncherCategory.editor)
+                        }
+                        .labelsHidden()
+                        .frame(width: 130)
+                    }
+                    if newCustomCategory != .agent {
+                        HStack {
+                            TextField("App Path (optional, e.g. /Applications/Fork.app)", text: $newCustomAppPath)
+                            Button("Browse…") {
+                                let panel = NSOpenPanel()
+                                panel.allowedContentTypes = [.applicationBundle]
+                                panel.directoryURL = URL(fileURLWithPath: "/Applications")
+                                if panel.runModal() == .OK, let url = panel.url {
+                                    newCustomAppPath = url.path
+                                    if newCustomName.isEmpty {
+                                        newCustomName = url.deletingPathExtension().lastPathComponent
+                                    }
                                 }
                             }
                         }
                     }
-                    TextField("Or Shell Command (variables: {path}, {dir}, {name})", text: $newCustomCommand)
+                    TextField(
+                        newCustomCategory == .agent
+                            ? "CLI or Command (e.g. grok, my-agent --model fast)"
+                            : "Or Shell Command (variables: {path}, {dir}, {name})",
+                        text: $newCustomCommand
+                    )
                     HStack {
-                        Text("Variables are automatically POSIX-escaped for safety.")
+                        Text(newCustomCategory == .agent
+                             ? "Runs interactively inside your selected AI Agent Host Terminal."
+                             : "Variables are automatically POSIX-escaped for safety.")
                             .font(.caption)
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button("Add") {
                             let name = newCustomName.trimmingCharacters(in: .whitespacesAndNewlines)
                             guard !name.isEmpty else { return }
-                            vm.addCustomLauncher(
-                                name: name,
-                                appPath: newCustomAppPath.trimmingCharacters(in: .whitespacesAndNewlines),
-                                commandTemplate: newCustomCommand.trimmingCharacters(in: .whitespacesAndNewlines)
-                            )
+                            if newCustomCategory == .agent {
+                                vm.addCustomAgent(name: name, command: newCustomCommand)
+                            } else {
+                                vm.addCustomLauncher(
+                                    name: name,
+                                    category: newCustomCategory,
+                                    appPath: newCustomAppPath.trimmingCharacters(in: .whitespacesAndNewlines),
+                                    commandTemplate: newCustomCommand.trimmingCharacters(in: .whitespacesAndNewlines)
+                                )
+                            }
                             newCustomName = ""
                             newCustomAppPath = ""
                             newCustomCommand = ""
@@ -349,8 +440,16 @@ struct SettingsView: View {
                     ForEach(vm.config.customLaunchers) { launcher in
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(launcher.name).font(.headline)
-                                Text(launcher.commandTemplate ?? launcher.appPath ?? "")
+                                HStack(spacing: 6) {
+                                    Text(launcher.name).font(.headline)
+                                    Text(launcher.category.rawValue)
+                                        .font(.caption2)
+                                        .padding(.horizontal, 5)
+                                        .padding(.vertical, 1)
+                                        .background(Color.secondary.opacity(0.15))
+                                        .cornerRadius(4)
+                                }
+                                Text(launcher.commandTemplate ?? launcher.cliBinary ?? launcher.appPath ?? "")
                                     .font(.caption)
                                     .foregroundStyle(.secondary)
                                     .lineLimit(1)

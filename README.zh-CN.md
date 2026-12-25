@@ -26,8 +26,8 @@ OpenHere 是一款零第三方依赖的纯 Swift / SwiftUI 开源工具，作为
 - **自动识别**：
   - **终端**：Rex、Ghostty、iTerm2、Warp、WezTerm、kitty、Alacritty、Tabby、WeTERM、Otty、Hyper、Terminal
   - **编辑器 / IDE**：VS Code、Cursor、Windsurf、Zed、Xcode、CLion、IntelliJ IDEA、PyCharm、WebStorm、GoLand、RustRover、Android Studio、Sublime Text、CodeBuddy CN、Nova、VSCodium
-  - **CLI AI Agents**：Claude Code (`claude`)、Codex CLI (`codex`)、Gemini CLI (`gemini`)
-- **自定义启动器**：支持添加任意 `.app` 或自定义 Shell 命令（安全占位符 `{path}`、`{dir}`、`{name}`）
+  - **CLI AI Agents**：Claude Code (`claude`)、Codex CLI (`codex`)、Grok CLI (`grok`)、Gemini CLI (`gemini`)、Cursor Agent (`cursor-agent`)、OpenCode (`opencode`)、Aider (`aider`)、Goose (`goose`)、Amp (`amp`)、Qwen Code (`qwen`)、Kimi CLI (`kimi`)、Factory Droid (`droid`)、GitHub Copilot CLI (`copilot`)
+- **可扩展 AI Agent 与自定义启动器**：在设置面板或用 `openhere agent add "名称" "命令"` 一键注册任意新 AI CLI（支持带启动参数，自动归类到「打开 AI Agent ▸」子菜单）；也支持添加任意 `.app` 或自定义 Shell 命令（安全占位符 `{path}`、`{dir}`、`{name}`），并支持直接编辑 `~/.config/openhere/config.json` 自动双向同步
 - **高频文件工具**：新建文件（含模板）、复制路径、复制名称、前往上级文件夹
 - **自动中英双语**：随 macOS 系统语言自动切换简体中文与英文菜单
 
@@ -66,9 +66,14 @@ cd OpenHere
 ```bash
 openhere doctor                         # 检查扩展状态与本机识别到的工具
 openhere list                           # 查看所有检测到的终端、编辑器与 AI Agent
+openhere refresh                        # 同步 config.json 并重新扫描新安装的终端/编辑器/AI CLI
+openhere agent list                     # 查看内置与自定义 AI Agent
+openhere agent add "My Agent" my-cli    # 注册新的 CLI AI Agent（支持带参数命令）
+openhere agent remove my-cli            # 删除自定义 AI Agent
 openhere default rex                    # 设置默认终端（rex / iterm / ghostty / terminal / auto）
 openhere rex-mode new_window            # 切换 Rex 模式：app_native | new_session | new_window
-openhere open . --with claude           # 在当前目录直接拉起 Claude Code
+openhere toolbar-mode direct            # 切换工具栏点击：direct（按 ⌥ 展菜单）| menu
+openhere open . --with grok             # 在当前目录直接拉起 Grok CLI
 openhere settings                       # 打开图形化设置窗口
 openhere disable                        # 禁用 Finder 扩展
 ```

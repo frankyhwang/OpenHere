@@ -23,6 +23,10 @@ struct OpenHereCLI {
             return 0
         case "list", "ls":
             return cmdList()
+        case "refresh", "rescan":
+            return cmdRefresh()
+        case "agent":
+            return cmdAgent(Array(args.dropFirst()))
         case "default":
             return cmdDefault(Array(args.dropFirst()))
         case "rex-mode":
@@ -55,6 +59,8 @@ struct OpenHereCLI {
           openhere disable                 Disable OpenHere Finder extension
           openhere status | doctor         Check Finder extension, config, and detected tools
           openhere list                    List all detected terminals, editors, AI agents, and custom launchers
+          openhere refresh                 Sync ~/.config/openhere/config.json and rescan installed apps/CLIs
+          openhere agent <subcommand>      Manage AI agents: list | add <name> <cli_or_cmd> | remove <id_or_name>
           openhere default [id|auto]       Show or set the default terminal (e.g. rex, iterm, ghostty, terminal)
           openhere rex-mode [mode]         Show or set Rex launch mode (app_native | new_session | new_window)
           openhere toolbar-mode [mode]     Show or set Finder toolbar click mode (direct | menu)
@@ -73,9 +79,9 @@ struct OpenHereCLI {
             let items = detected.filter { $0.launcher.category == cat }
             print("\n\(title) (\(items.count)):")
             for item in items {
-                let mark = item.id == defTerm ? " [default]" : ""
+                let mark = item.id == defTerm ? " [default]" : (!item.launcher.isBuiltin ? " [custom]" : "")
                 let state = config.isLauncherEnabled(item.id) ? "enabled" : "disabled"
-                let location = item.resolvedAppPath ?? item.resolvedCLIPath ?? item.launcher.commandTemplate ?? ""
+                let location = item.launcher.commandTemplate ?? item.resolvedAppPath ?? item.resolvedCLIPath ?? item.launcher.cliBinary ?? ""
                 print("  • \(item.id.padding(toLength: 16, withPad: " ", startingAt: 0)) \(item.launcher.name)\(mark) (\(state)) — \(location)")
             }
         }
@@ -83,11 +89,130 @@ struct OpenHereCLI {
         printGroup("Terminals", .terminal)
         printGroup("Editors & IDEs", .editor)
         printGroup("CLI AI Agents", .agent)
-        if !config.customLaunchers.isEmpty {
+        if detected.contains(where: { $0.launcher.category == .custom }) {
             printGroup("Custom Launchers", .custom)
         }
         print("")
         return 0
+    }
+
+    static func cmdRefresh() -> Int32 {
+        let config = ConfigStore.shared.loadConfig()
+        let detected = ConfigStore.shared.refreshDetectedLaunchers(config: config)
+        if let url = OpenHereAction.refresh.toURL() {
+            _ = runShell("/usr/bin/open", ["-g", url.absoluteString])
+        }
+        let terminals = detected.filter { $0.launcher.category == .terminal }.count
+        let editors = detected.filter { $0.launcher.category == .editor }.count
+        let agents = detected.filter { $0.launcher.category == .agent }.count
+        print("Rescanned installed tools: \(terminals) terminals, \(editors) editors, \(agents) AI agents.")
+        print("Finder right-click & toolbar menus will reflect updates immediately.")
+        return 0
+    }
+
+    static func cmdAgent(_ args: [String]) -> Int32 {
+        let sub = args.first ?? "list"
+        switch sub {
+        case "list", "ls":
+            let config = ConfigStore.shared.loadConfig()
+            let detected = ConfigStore.shared.refreshDetectedLaunchers(config: config)
+            let agents = detected.filter { $0.launcher.category == .agent }
+            print("CLI AI Agents (\(agents.count)):")
+            for item in agents {
+                let tag = item.launcher.isBuiltin ? "builtin" : "custom"
+                let state = config.isLauncherEnabled(item.id) ? "enabled" : "disabled"
+                let detail = item.launcher.commandTemplate ?? item.resolvedCLIPath ?? item.launcher.cliBinary ?? ""
+                print("  • \(item.id.padding(toLength: 18, withPad: " ", startingAt: 0)) \(item.launcher.name) [\(tag), \(state)] — \(detail)")
+            }
+            return 0
+
+        case "add":
+            let rest = Array(args.dropFirst())
+            var positional: [String] = []
+            var explicitID: String?
+            var i = 0
+            while i < rest.count {
+                if rest[i] == "--id", i + 1 < rest.count {
+                    explicitID = rest[i + 1]
+                    i += 2
+                } else {
+                    positional.append(rest[i])
+                    i += 1
+                }
+            }
+            guard positional.count >= 2 else {
+                fputs("Usage: openhere agent add <name> <cli_or_command> [--id <id>]\n", stderr)
+                fputs("Example: openhere agent add \"Grok CLI\" grok\n", stderr)
+                fputs("         openhere agent add \"My Agent\" \"my-agent --model fast\"\n", stderr)
+                return 1
+            }
+            let name = positional[0].trimmingCharacters(in: .whitespacesAndNewlines)
+            let command = positional.dropFirst().joined(separator: " ").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !name.isEmpty, !command.isEmpty else {
+                fputs("Name and command must not be empty.\n", stderr)
+                return 1
+            }
+
+            let hasArgs = command.rangeOfCharacter(from: .whitespaces) != nil
+            let firstToken = command.split(whereSeparator: { $0.isWhitespace }).first.map(String.init)
+            let slug = (explicitID ?? name).lowercased()
+                .replacingOccurrences(of: "[^a-z0-9]+", with: "-", options: .regularExpression)
+                .trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+            let id = explicitID ?? (slug.isEmpty ? "agent-\(Int(Date().timeIntervalSince1970) % 10000)" : "agent-\(slug)")
+
+            var config = ConfigStore.shared.loadConfig()
+            config.customLaunchers.removeAll { $0.id == id }
+            let launcher = Launcher(
+                id: id,
+                name: name,
+                category: .agent,
+                cliBinary: firstToken,
+                commandTemplate: hasArgs ? command : nil,
+                iconSymbol: "sparkles",
+                isBuiltin: false
+            )
+            config.customLaunchers.append(launcher)
+            ConfigStore.shared.saveConfig(config)
+            ConfigStore.shared.refreshDetectedLaunchers(config: config)
+            if let url = OpenHereAction.refresh.toURL() {
+                _ = runShell("/usr/bin/open", ["-g", url.absoluteString])
+            }
+
+            if let bin = firstToken, let resolved = EnvironmentResolver.shared.findExecutable(named: bin) {
+                print("Added AI agent '\(name)' (id: \(id)) -> \(resolved)")
+            } else {
+                print("Added AI agent '\(name)' (id: \(id)) with command: \(command)")
+                print("Note: binary '\(firstToken ?? command)' was not found in default PATH yet; it will still run via your login shell.")
+            }
+            return 0
+
+        case "remove", "rm", "delete":
+            guard let target = args.dropFirst().first, !target.isEmpty else {
+                fputs("Usage: openhere agent remove <id_or_name>\n", stderr)
+                return 1
+            }
+            var config = ConfigStore.shared.loadConfig()
+            let before = config.customLaunchers.count
+            config.customLaunchers.removeAll {
+                $0.category == .agent &&
+                ($0.id == target || $0.name.lowercased() == target.lowercased() || $0.cliBinary == target)
+            }
+            if config.customLaunchers.count == before {
+                fputs("No custom AI agent matching '\(target)' found. (Built-in agents can be toggled in `openhere settings`.)\n", stderr)
+                return 1
+            }
+            ConfigStore.shared.saveConfig(config)
+            ConfigStore.shared.refreshDetectedLaunchers(config: config)
+            if let url = OpenHereAction.refresh.toURL() {
+                _ = runShell("/usr/bin/open", ["-g", url.absoluteString])
+            }
+            print("Removed custom AI agent '\(target)'.")
+            return 0
+
+        default:
+            fputs("Unknown agent subcommand: \(sub)\nUsage: openhere agent [list | add <name> <cli_or_cmd> | remove <id_or_name>]\n", stderr)
+            return 1
+        }
     }
 
     static func cmdDefault(_ args: [String]) -> Int32 {

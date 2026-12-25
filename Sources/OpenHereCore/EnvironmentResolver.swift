@@ -10,6 +10,11 @@ public struct EnvironmentResolver: Sendable {
     public func candidateBinaryDirectories(homeDirectory: String = NSHomeDirectory()) -> [String] {
         var dirs: [String] = [
             "\(homeDirectory)/.local/bin",
+            "\(homeDirectory)/.grok/bin",
+            "\(homeDirectory)/.opencode/bin",
+            "\(homeDirectory)/.amp/bin",
+            "\(homeDirectory)/.claude/local",
+            "\(homeDirectory)/.codex/bin",
             "/opt/homebrew/bin",
             "/opt/homebrew/sbin",
             "/usr/local/bin",

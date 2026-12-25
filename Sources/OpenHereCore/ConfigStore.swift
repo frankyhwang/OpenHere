@@ -3,23 +3,31 @@ import Foundation
 /// Persists OpenHere configuration into UserDefaults domain `dev.openhere.app`
 /// so the sandboxed FinderSync extension can read it on macOS 13–27 without
 /// requiring a Team-ID-prefixed App Group (which fails for ad-hoc signed builds).
+///
+/// On the non-sandboxed host/CLI side, configuration is also mirrored to
+/// `~/.config/openhere/config.json`. If the user edits that JSON file externally,
+/// `loadConfig()` automatically picks up the newer file and syncs it back into
+/// UserDefaults so FinderSync sees the changes immediately.
 public final class ConfigStore {
     public static let shared = ConfigStore()
 
     private let suiteName: String
-    private let fileURL: URL?
+    public let configFileURL: URL?
 
     public init(
         suiteName: String = OpenHereConstants.appBundleID,
-        mirrorToConfigFile: Bool = true
+        mirrorToConfigFile: Bool = true,
+        configFileURL: URL? = nil
     ) {
         self.suiteName = suiteName
-        if mirrorToConfigFile {
+        if let configFileURL {
+            self.configFileURL = configFileURL
+        } else if mirrorToConfigFile {
             let dir = FileManager.default.homeDirectoryForCurrentUser
                 .appendingPathComponent(".config/openhere", isDirectory: true)
-            self.fileURL = dir.appendingPathComponent("config.json")
+            self.configFileURL = dir.appendingPathComponent("config.json")
         } else {
-            self.fileURL = nil
+            self.configFileURL = nil
         }
     }
 
@@ -29,16 +37,42 @@ public final class ConfigStore {
 
     public func loadConfig() -> OpenHereConfig {
         let decoder = JSONDecoder()
+
+        if let synced = syncFromConfigFileIfNewer(decoder: decoder) {
+            return synced
+        }
+
         if let data = defaults.data(forKey: OpenHereConstants.configDefaultsKey),
            let cfg = try? decoder.decode(OpenHereConfig.self, from: data) {
             return cfg
         }
-        if let fileURL,
-           let data = try? Data(contentsOf: fileURL),
+        if let configFileURL,
+           let data = try? Data(contentsOf: configFileURL),
            let cfg = try? decoder.decode(OpenHereConfig.self, from: data) {
+            writeToDefaultsOnly(data: data, fileMTime: fileModificationTime(of: configFileURL))
             return cfg
         }
         return OpenHereConfig()
+    }
+
+    /// Checks whether `~/.config/openhere/config.json` was modified externally since our last write.
+    /// If newer and valid JSON, updates UserDefaults and returns the decoded configuration.
+    @discardableResult
+    public func syncFromConfigFileIfNewer(decoder: JSONDecoder = JSONDecoder()) -> OpenHereConfig? {
+        guard let configFileURL,
+              let fileMTime = fileModificationTime(of: configFileURL) else {
+            return nil
+        }
+        let recordedMTime = defaults.double(forKey: OpenHereConstants.configFileMTimeKey)
+        guard recordedMTime == 0 || fileMTime > recordedMTime + 0.5 else {
+            return nil
+        }
+        guard let data = try? Data(contentsOf: configFileURL),
+              let cfg = try? decoder.decode(OpenHereConfig.self, from: data) else {
+            return nil
+        }
+        writeToDefaultsOnly(data: data, fileMTime: fileMTime)
+        return cfg
     }
 
     public func saveConfig(_ config: OpenHereConfig) {
@@ -46,14 +80,31 @@ public final class ConfigStore {
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
         guard let data = try? encoder.encode(config) else { return }
 
-        defaults.set(data, forKey: OpenHereConstants.configDefaultsKey)
-        defaults.synchronize()
-
-        if let fileURL {
-            let dir = fileURL.deletingLastPathComponent()
+        var writtenMTime: TimeInterval?
+        if let configFileURL {
+            let dir = configFileURL.deletingLastPathComponent()
             try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try? data.write(to: fileURL, options: .atomic)
+            try? data.write(to: configFileURL, options: .atomic)
+            writtenMTime = fileModificationTime(of: configFileURL)
         }
+
+        writeToDefaultsOnly(data: data, fileMTime: writtenMTime)
+    }
+
+    private func writeToDefaultsOnly(data: Data, fileMTime: TimeInterval?) {
+        defaults.set(data, forKey: OpenHereConstants.configDefaultsKey)
+        if let fileMTime {
+            defaults.set(fileMTime, forKey: OpenHereConstants.configFileMTimeKey)
+        }
+        defaults.synchronize()
+    }
+
+    private func fileModificationTime(of url: URL) -> TimeInterval? {
+        guard let attrs = try? FileManager.default.attributesOfItem(atPath: url.path),
+              let date = attrs[.modificationDate] as? Date else {
+            return nil
+        }
+        return date.timeIntervalSince1970
     }
 
     /// Saves the host app's detected launcher snapshot so the sandboxed Finder extension
