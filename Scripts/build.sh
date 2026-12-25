@@ -44,6 +44,7 @@ CORE_SOURCES=(
   "$ROOT_DIR/Sources/OpenHereCore/LaunchCommandBuilder.swift"
   "$ROOT_DIR/Sources/OpenHereCore/URLProtocol.swift"
   "$ROOT_DIR/Sources/OpenHereCore/FinderBridge.swift"
+  "$ROOT_DIR/Sources/OpenHereCore/LaunchAgentManager.swift"
 )
 
 echo "  -> Compiling OpenHereCore static library..."

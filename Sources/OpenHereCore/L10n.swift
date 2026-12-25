@@ -208,6 +208,14 @@ public enum L10n {
         text(en: "Interface Language", zh: "界面语言", language: language)
     }
 
+    public static func toggleLaunchAtLogin(_ language: AppLanguage = .system) -> String {
+        text(
+            en: "Launch OpenHere at login",
+            zh: "开机自动启动 OpenHere",
+            language: language
+        )
+    }
+
     public static func toggleShowInMenuBar(_ language: AppLanguage = .system) -> String {
         text(
             en: "Show OpenHere in Menu Bar (works in iCloud & cloud drives)",

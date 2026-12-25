@@ -53,6 +53,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         applyMenuBarSetting(config)
         applyGlobalHotKeySetting(config)
+        applyLaunchAtLoginSetting(config)
 
         NotificationCenter.default.addObserver(
             self,
@@ -132,7 +133,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let config = ConfigStore.shared.loadConfig()
         applyMenuBarSetting(config)
         applyGlobalHotKeySetting(config)
+        applyLaunchAtLoginSetting(config)
         settingsWindow?.title = L10n.settingsWindowTitle(config.language)
+    }
+
+    private func applyLaunchAtLoginSetting(_ config: OpenHereConfig) {
+        try? LaunchAgentManager.setEnabled(config.launchAtLogin)
     }
 
     // MARK: - Menu Bar

@@ -5,7 +5,7 @@ public enum OpenHereConstants {
     public static let appBundleID = "dev.openhere.app"
     public static let extensionBundleID = "dev.openhere.app.extension"
     public static let urlScheme = "openhere"
-    public static let version = "0.2.3"
+    public static let version = "0.2.4"
     public static let configDefaultsKey = "OpenHereConfigJSON"
     public static let cachedAppsDefaultsKey = "OpenHereDetectedAppsJSON"
     public static let configFileMTimeKey = "OpenHereConfigFileMTime"
@@ -213,6 +213,7 @@ public struct OpenHereConfig: Codable, Equatable, Sendable {
     public var newFileTemplates: [NewFileTemplate]
     public var enableGlobalHotkey: Bool
     public var showInMenuBar: Bool
+    public var launchAtLogin: Bool
 
     public init(
         language: AppLanguage = .system,
@@ -225,7 +226,8 @@ public struct OpenHereConfig: Codable, Equatable, Sendable {
         menu: MenuOptions = MenuOptions(),
         newFileTemplates: [NewFileTemplate] = NewFileTemplate.defaults,
         enableGlobalHotkey: Bool = true,
-        showInMenuBar: Bool = true
+        showInMenuBar: Bool = true,
+        launchAtLogin: Bool = true
     ) {
         self.language = language
         self.defaultTerminalID = defaultTerminalID
@@ -238,6 +240,7 @@ public struct OpenHereConfig: Codable, Equatable, Sendable {
         self.newFileTemplates = newFileTemplates
         self.enableGlobalHotkey = enableGlobalHotkey
         self.showInMenuBar = showInMenuBar
+        self.launchAtLogin = launchAtLogin
     }
 
     public init(from decoder: Decoder) throws {
@@ -253,6 +256,7 @@ public struct OpenHereConfig: Codable, Equatable, Sendable {
         self.newFileTemplates = try c.decodeIfPresent([NewFileTemplate].self, forKey: .newFileTemplates) ?? NewFileTemplate.defaults
         self.enableGlobalHotkey = try c.decodeIfPresent(Bool.self, forKey: .enableGlobalHotkey) ?? true
         self.showInMenuBar = try c.decodeIfPresent(Bool.self, forKey: .showInMenuBar) ?? true
+        self.launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? true
     }
 
     public func isLauncherEnabled(_ id: String) -> Bool {

@@ -165,6 +165,7 @@ final class OpenHereCoreTests: XCTestCase {
         XCTAssertEqual(decoded.language, .system)
         XCTAssertEqual(decoded.disabledLauncherIDs, ["terminal"])
         XCTAssertTrue(decoded.showInMenuBar)
+        XCTAssertTrue(decoded.launchAtLogin)
     }
 
     func testBuiltinAgentsIncludePopularCLIs() {
@@ -317,5 +318,33 @@ final class OpenHereCoreTests: XCTestCase {
         XCTAssertEqual(L10n.settingsWindowTitle(.chineseSimplified), "OpenHere 设置")
         XCTAssertEqual(RexLaunchMode.appNative.localizedName(for: .english), "Rex App (Native)")
         XCTAssertEqual(RexLaunchMode.appNative.localizedName(for: .chineseSimplified), "Rex 原生打开 (推荐)")
+    }
+
+    func testLaunchAgentManagerEnableAndDisable() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let plistURL = tempDir.appendingPathComponent("Library/LaunchAgents/dev.openhere.app.plist")
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        XCTAssertFalse(LaunchAgentManager.isEnabled(plistURL: plistURL))
+
+        try LaunchAgentManager.setEnabled(
+            true,
+            appPath: "/Users/test/Applications/OpenHere.app",
+            plistURL: plistURL
+        )
+        XCTAssertTrue(LaunchAgentManager.isEnabled(plistURL: plistURL))
+
+        let data = try Data(contentsOf: plistURL)
+        let dict = try XCTUnwrap(
+            PropertyListSerialization.propertyList(from: data, options: [], format: nil) as? [String: Any]
+        )
+        XCTAssertEqual(dict["Label"] as? String, "dev.openhere.app")
+        XCTAssertEqual(dict["ProgramArguments"] as? [String], ["/usr/bin/open", "-g", "/Users/test/Applications/OpenHere.app"])
+        XCTAssertEqual(dict["RunAtLoad"] as? Bool, true)
+        XCTAssertEqual(dict["LimitLoadToSessionType"] as? String, "Aqua")
+
+        try LaunchAgentManager.setEnabled(false, plistURL: plistURL)
+        XCTAssertFalse(LaunchAgentManager.isEnabled(plistURL: plistURL))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: plistURL.path))
     }
 }

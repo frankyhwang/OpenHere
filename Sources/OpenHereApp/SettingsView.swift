@@ -261,6 +261,14 @@ struct SettingsView: View {
                     }
                 }
 
+                Toggle(L10n.toggleLaunchAtLogin(lang), isOn: Binding(
+                    get: { vm.config.launchAtLogin },
+                    set: {
+                        vm.config.launchAtLogin = $0
+                        vm.save()
+                    }
+                ))
+
                 Toggle(L10n.toggleShowInMenuBar(lang), isOn: Binding(
                     get: { vm.config.showInMenuBar },
                     set: {
