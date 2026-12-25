@@ -39,6 +39,7 @@ CORE_SOURCES=(
   "$ROOT_DIR/Sources/OpenHereCore/L10n.swift"
   "$ROOT_DIR/Sources/OpenHereCore/EnvironmentResolver.swift"
   "$ROOT_DIR/Sources/OpenHereCore/BuiltinRegistry.swift"
+  "$ROOT_DIR/Sources/OpenHereCore/LauncherIconResolver.swift"
   "$ROOT_DIR/Sources/OpenHereCore/ConfigStore.swift"
   "$ROOT_DIR/Sources/OpenHereCore/LaunchCommandBuilder.swift"
   "$ROOT_DIR/Sources/OpenHereCore/URLProtocol.swift"
@@ -107,6 +108,10 @@ iconutil -c icns "$ICONSET" -o "$APP_RESOURCES/AppIcon.icns"
 cp "$APP_RESOURCES/AppIcon.icns" "$EXT_RESOURCES/AppIcon.icns"
 cp "$EXT_RESOURCES/MenuBarIcon.png" "$APP_RESOURCES/MenuBarIcon.png"
 cp "$EXT_RESOURCES/MenuBarIcon@2x.png" "$APP_RESOURCES/MenuBarIcon@2x.png"
+if [ -d "$ROOT_DIR/Resources/AgentIcons" ]; then
+  cp "$ROOT_DIR/Resources/AgentIcons/"*.png "$APP_RESOURCES/"
+  cp "$ROOT_DIR/Resources/AgentIcons/"*.png "$EXT_RESOURCES/"
+fi
 
 echo "  -> Code signing (ad-hoc with FinderSync entitlements)..."
 codesign --force --sign - \

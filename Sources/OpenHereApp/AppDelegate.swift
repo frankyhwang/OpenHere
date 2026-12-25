@@ -269,13 +269,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let item = NSMenuItem(title: title, action: #selector(menuLaunch(_:)), keyEquivalent: keyEquivalent)
         item.target = self
         item.representedObject = [launcher.id, path]
-        if let appPath = launcher.resolvedAppPath {
-            let icon = NSWorkspace.shared.icon(forFile: appPath)
-            icon.size = NSSize(width: 16, height: 16)
-            item.image = icon
-        } else if let sym = launcher.launcher.iconSymbol {
-            item.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
-        }
+        item.image = LauncherIconResolver.icon(for: launcher, in: .main, size: 16)
         return item
     }
 

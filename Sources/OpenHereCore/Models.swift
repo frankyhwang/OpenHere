@@ -5,7 +5,7 @@ public enum OpenHereConstants {
     public static let appBundleID = "dev.openhere.app"
     public static let extensionBundleID = "dev.openhere.app.extension"
     public static let urlScheme = "openhere"
-    public static let version = "0.2.0"
+    public static let version = "0.2.1"
     public static let configDefaultsKey = "OpenHereConfigJSON"
     public static let cachedAppsDefaultsKey = "OpenHereDetectedAppsJSON"
     public static let configFileMTimeKey = "OpenHereConfigFileMTime"

@@ -324,9 +324,11 @@ struct SettingsView: View {
             ))
             .labelsHidden()
 
-            if let appPath = item.resolvedAppPath {
-                Image(nsImage: NSWorkspace.shared.icon(forFile: appPath))
+            if let img = LauncherIconResolver.icon(for: item, in: .main, size: 20) {
+                Image(nsImage: img)
                     .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
                     .frame(width: 20, height: 20)
             } else {
                 Image(systemName: item.launcher.iconSymbol ?? "terminal")

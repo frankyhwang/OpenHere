@@ -351,16 +351,9 @@ final class OpenHereFinderSync: FIFinderSync {
         path: String,
         showIcon: Bool
     ) -> NSMenuItem {
-        var icon: NSImage?
-        if showIcon {
-            if let appPath = launcher.resolvedAppPath {
-                let img = NSWorkspace.shared.icon(forFile: appPath)
-                img.size = NSSize(width: 16, height: 16)
-                icon = img
-            } else if let symbol = launcher.launcher.iconSymbol {
-                icon = symbolIcon(symbol)
-            }
-        }
+        let icon: NSImage? = showIcon
+            ? LauncherIconResolver.icon(for: launcher, in: Bundle(for: OpenHereFinderSync.self), size: 16)
+            : nil
         return registerItem(
             title: title,
             action: #selector(handleMenuAction(_:)),

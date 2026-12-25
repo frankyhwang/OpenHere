@@ -258,4 +258,33 @@ final class OpenHereCoreTests: XCTestCase {
         XCTAssertEqual(reloaded.customLaunchers.count, 1)
         XCTAssertEqual(reloaded.customLaunchers.first?.id, "agent-mybot")
     }
+
+    func testOfficialAgentIconLookupKeysAndBundledAssets() {
+        let custom = Launcher(
+            id: "agent-grok-4",
+            name: "Grok 4",
+            category: .agent,
+            cliBinary: "/Users/test/.local/bin/grok",
+            commandTemplate: "grok --model grok-4",
+            isBuiltin: false
+        )
+        XCTAssertEqual(LauncherIconResolver.iconLookupKeys(for: custom), ["agent-grok-4", "grok"])
+
+        // Verify every built-in AI agent has an official @1x and @2x asset in Resources/AgentIcons
+        let repoRoot = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+        let iconsDir = repoRoot.appendingPathComponent("Resources/AgentIcons")
+        let fm = FileManager.default
+        for agent in BuiltinRegistry.agents {
+            let color1x = iconsDir.appendingPathComponent("agent-\(agent.id).png").path
+            let color2x = iconsDir.appendingPathComponent("agent-\(agent.id)@2x.png").path
+            let tmpl1x = iconsDir.appendingPathComponent("agent-\(agent.id)Template.png").path
+            let tmpl2x = iconsDir.appendingPathComponent("agent-\(agent.id)Template@2x.png").path
+            let hasColor = fm.fileExists(atPath: color1x) && fm.fileExists(atPath: color2x)
+            let hasTmpl = fm.fileExists(atPath: tmpl1x) && fm.fileExists(atPath: tmpl2x)
+            XCTAssertTrue(hasColor || hasTmpl, "Missing official icon assets for agent '\(agent.id)'")
+        }
+    }
 }
