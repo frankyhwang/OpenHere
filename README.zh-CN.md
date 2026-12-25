@@ -1,0 +1,72 @@
+# OpenHere
+
+**现代原生 macOS Finder 启动器 —— 一键在终端、编辑器或 CLI AI Agent 中打开当前目录。**
+
+[English](README.md) | 简体中文
+
+OpenHere 是一款零第三方依赖的纯 Swift / SwiftUI 开源工具，作为 OpenInTerminal 与 Go2Shell 的现代继任者，原生适配 **macOS 13 – 27**，提供多终端子菜单、**Rex 深度集成**、**Finder 工具栏 + 右键菜单 + 菜单栏 + 全局快捷键 (`⌥⌘T`)**，以及 **Claude Code / Codex / Gemini CLI** 一键拉起。
+
+---
+
+## 为什么做 OpenHere？
+
+- **彻底解决 macOS 26/27 兼容性问题**：不依赖需要 Apple Team ID 前缀的 App Group，采用沙盒扩展只读共享配置 + `openhere://` URL 调度非沙盒宿主执行，本地编译 / 临时签名即可稳定保存配置与生效。
+- **同时提供「一键默认终端」与「多终端二级菜单」**：不再局限于单一终端，右键或工具栏随时按需切换 Rex、iTerm2、Ghostty、Tabby、WeTERM、Otty、Terminal 等。
+- **一等公民级 Rex 支持**：自动识别 `Rex.app` 与 `rex` CLI，支持原生打开 (`app_native`)、新建会话 (`rex new --cwd`)、新建标签页 (`rex window new --cwd`) 三种模式，并支持直接在 Rex 中拉起 Claude Code / Codex / Gemini CLI。
+- **补齐 iCloud Drive / 网盘目录短板**：通过菜单栏入口与全局快捷键 (`⌥⌘T`) 读取当前 Finder 窗口路径，在 iCloud Drive、OneDrive、Dropbox 等系统限制 FinderSync 的目录中同样可用。
+- **防御路径命令注入**：全部路径参数均采用严格的 POSIX 单引号转义与 `argv` 直传，并附带单元测试覆盖。
+
+---
+
+## 核心功能
+
+- **四大入口**：
+  - **Finder 工具栏按钮**：**左键单击直接打开默认终端**，按住 **`⌥ Option` + 点击** 展开完整操作菜单（可在设置或 `openhere toolbar-mode` 随时切换为默认展开菜单）
+  - **Finder 右键菜单**、**菜单栏快捷菜单**、**全局快捷键 (`⌥⌘T`)** + **`openhere` CLI**
+- **自动识别**：
+  - **终端**：Rex、Ghostty、iTerm2、Warp、WezTerm、kitty、Alacritty、Tabby、WeTERM、Otty、Hyper、Terminal
+  - **编辑器 / IDE**：VS Code、Cursor、Windsurf、Zed、Xcode、CLion、IntelliJ IDEA、PyCharm、WebStorm、GoLand、RustRover、Android Studio、Sublime Text、CodeBuddy CN、Nova、VSCodium
+  - **CLI AI Agents**：Claude Code (`claude`)、Codex CLI (`codex`)、Gemini CLI (`gemini`)
+- **自定义启动器**：支持添加任意 `.app` 或自定义 Shell 命令（安全占位符 `{path}`、`{dir}`、`{name}`）
+- **高频文件工具**：新建文件（含模板）、复制路径、复制名称、前往上级文件夹
+- **自动中英双语**：随 macOS 系统语言自动切换简体中文与英文菜单
+
+---
+
+## 安装与启用
+
+需要 macOS 13+ 及 Xcode Command Line Tools：
+
+```bash
+git clone https://github.com/frankyhwang/OpenHere.git
+cd OpenHere
+./Scripts/install.sh
+```
+
+添加 **Finder 工具栏按钮**：在 Finder 中点击顶部菜单 **显示 → 自定义工具栏…**，将 **OpenHere** 拖入工具栏即可。
+
+---
+
+## CLI 常用命令
+
+```bash
+openhere doctor                         # 检查扩展状态与本机识别到的工具
+openhere list                           # 查看所有检测到的终端、编辑器与 AI Agent
+openhere default rex                    # 设置默认终端（rex / iterm / ghostty / terminal / auto）
+openhere rex-mode new_window            # 切换 Rex 模式：app_native | new_session | new_window
+openhere open . --with claude           # 在当前目录直接拉起 Claude Code
+openhere settings                       # 打开图形化设置窗口
+openhere disable                        # 禁用 Finder 扩展
+```
+
+---
+
+## 运行单元测试
+
+```bash
+swift test
+```
+
+## 开源协议
+
+[MIT](LICENSE)

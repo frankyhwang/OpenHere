@@ -1,0 +1,32 @@
+name: Build & Test
+
+on:
+  push:
+    branches: [main, master]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run OpenHereCore unit tests
+        run: swift test
+
+      - name: Build OpenHere.app & CLI
+        run: ./Scripts/build.sh build
+
+      - name: Package release archive
+        run: |
+          mkdir -p dist
+          ditto -c -k --sequesterRsrc --keepParent build/OpenHere.app dist/OpenHere-macos-arm64.zip
+          cp build/bin/openhere dist/openhere-macos-arm64
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: openhere-macos
+          path: dist/

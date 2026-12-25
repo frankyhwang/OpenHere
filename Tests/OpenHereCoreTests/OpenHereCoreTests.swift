@@ -1,0 +1,167 @@
+import Foundation
+import XCTest
+@testable import OpenHereCore
+
+final class OpenHereCoreTests: XCTestCase {
+    func testShellQuoteDefendsAgainstCommandInjection() {
+        let hostile = "/tmp/foo\"bar'$(whoami)`id`;rm -rf /\nnewline"
+        let quoted = LaunchCommandBuilder.shellQuote(hostile)
+        XCTAssertTrue(quoted.hasPrefix("'"))
+        XCTAssertTrue(quoted.hasSuffix("'"))
+        XCTAssertEqual(quoted, "'/tmp/foo\"bar'\\''$(whoami)`id`;rm -rf /\nnewline'")
+    }
+
+    func testAppleScriptEscapeHandlesQuotesBackslashesAndNewlines() {
+        let raw = "cd \"/tmp/a\\b\"\nwhoami"
+        let escaped = LaunchCommandBuilder.appleScriptEscape(raw)
+        XCTAssertEqual(escaped, "cd \\\"/tmp/a\\\\b\\\"\\nwhoami")
+    }
+
+    func testURLProtocolRoundTrip() {
+        let path = "/Users/test/My Folder (v2)/a&b=c?d#e's"
+        let actions: [OpenHereAction] = [
+            .launch(launcherID: "rex", path: path),
+            .newFile(directory: path),
+            .openParent(directory: path),
+            .copyPath(path: path),
+            .copyName(path: OpenHereConstants.activeFinderSentinel),
+            .openSettings,
+            .refresh
+        ]
+        for action in actions {
+            guard let url = action.toURL() else {
+                XCTFail("Failed to encode \(action)")
+                return
+            }
+            let decoded = OpenHereAction.from(url: url)
+            XCTAssertEqual(decoded, action, "Round-trip mismatch for \(action)")
+        }
+    }
+
+    func testRexLaunchModes() {
+        let rex = DetectedLauncher(
+            launcher: BuiltinRegistry.terminals.first(where: { $0.id == "rex" })!,
+            resolvedAppPath: "/Applications/Rex.app",
+            resolvedCLIPath: "/usr/local/bin/rex"
+        )
+        let dir = "/tmp/my-project"
+
+        var cfg = OpenHereConfig()
+        cfg.rexLaunchMode = .appNative
+        XCTAssertEqual(
+            LaunchCommandBuilder.buildPlan(for: rex, targetPath: dir, config: cfg, allDetected: [rex]),
+            .openURLWithApp(appPath: "/Applications/Rex.app", targetPaths: [dir])
+        )
+
+        cfg.rexLaunchMode = .newSession
+        XCTAssertEqual(
+            LaunchCommandBuilder.buildPlan(for: rex, targetPath: dir, config: cfg, allDetected: [rex]),
+            .runProcess(
+                executable: "/usr/local/bin/rex",
+                arguments: ["new", "my-project", "--cwd", dir],
+                workingDirectory: dir,
+                activateAppPath: "/Applications/Rex.app"
+            )
+        )
+
+        cfg.rexLaunchMode = .newWindow
+        XCTAssertEqual(
+            LaunchCommandBuilder.buildPlan(for: rex, targetPath: dir, config: cfg, allDetected: [rex]),
+            .runProcess(
+                executable: "/usr/local/bin/rex",
+                arguments: ["window", "new", "my-project", "--cwd", dir],
+                workingDirectory: dir,
+                activateAppPath: "/Applications/Rex.app"
+            )
+        )
+    }
+
+    func testAgentInRexPlan() {
+        let rex = DetectedLauncher(
+            launcher: BuiltinRegistry.terminals.first(where: { $0.id == "rex" })!,
+            resolvedAppPath: "/Applications/Rex.app",
+            resolvedCLIPath: "/opt/rex/rex"
+        )
+        let claude = DetectedLauncher(
+            launcher: BuiltinRegistry.agents.first(where: { $0.id == "claude" })!,
+            resolvedAppPath: nil,
+            resolvedCLIPath: "/Users/test/.local/bin/claude"
+        )
+        var cfg = OpenHereConfig()
+        cfg.defaultTerminalID = "rex"
+        cfg.rexLaunchMode = .newSession
+
+        let plan = LaunchCommandBuilder.buildPlan(for: claude, targetPath: "/tmp/demo app", config: cfg, allDetected: [rex, claude])
+        XCTAssertEqual(
+            plan,
+            .runProcess(
+                executable: "/opt/rex/rex",
+                arguments: ["new", "demo-app-claude-code", "--cwd", "/tmp/demo app", "--interactive", "--keep-open", "--", "/Users/test/.local/bin/claude"],
+                workingDirectory: "/tmp/demo app",
+                activateAppPath: "/Applications/Rex.app"
+            )
+        )
+    }
+
+    func testCustomShellCommandEscapesVariables() {
+        let custom = DetectedLauncher(
+            launcher: Launcher(
+                id: "custom-ls",
+                name: "Inspect",
+                category: .custom,
+                commandTemplate: "echo {path} {dir} {name}",
+                isBuiltin: false
+            )
+        )
+        let plan = LaunchCommandBuilder.buildPlan(
+            for: custom,
+            targetPath: "/tmp/dir with 'quotes'",
+            config: OpenHereConfig(),
+            allDetected: [custom]
+        )
+        XCTAssertEqual(
+            plan,
+            .runShellCommand(
+                command: "echo '/tmp/dir with '\\''quotes'\\''' '/tmp/dir with '\\''quotes'\\''' 'dir with '\\''quotes'\\'''",
+                workingDirectory: "/tmp/dir with 'quotes'"
+            )
+        )
+    }
+
+    func testConfigStoreRoundTrip() {
+        let suite = "dev.openhere.test.\(UUID().uuidString)"
+        let store = ConfigStore(suiteName: suite, mirrorToConfigFile: false)
+        var cfg = OpenHereConfig()
+        cfg.defaultTerminalID = "rex"
+        cfg.rexLaunchMode = .newWindow
+        cfg.disabledLauncherIDs = ["terminal"]
+        cfg.menu.collapseIntoSubmenu = true
+        store.saveConfig(cfg)
+
+        let loaded = store.loadConfig()
+        XCTAssertEqual(loaded, cfg)
+        UserDefaults(suiteName: suite)?.removePersistentDomain(forName: suite)
+    }
+
+    func testSanitizeRexLabel() {
+        XCTAssertEqual(LaunchCommandBuilder.sanitizeRexLabel("My Project (2026)!"), "my-project-2026")
+        XCTAssertEqual(LaunchCommandBuilder.sanitizeRexLabel("   ___   "), "")
+    }
+
+    func testConfigBackwardCompatibleDecoding() throws {
+        // Older config JSON without newer keys like toolbarClickMode should decode cleanly with defaults.
+        let legacyJSON = """
+        {
+          "defaultTerminalID": "rex",
+          "rexLaunchMode": "new_window",
+          "disabledLauncherIDs": ["terminal"]
+        }
+        """
+        let decoded = try JSONDecoder().decode(OpenHereConfig.self, from: Data(legacyJSON.utf8))
+        XCTAssertEqual(decoded.defaultTerminalID, "rex")
+        XCTAssertEqual(decoded.rexLaunchMode, .newWindow)
+        XCTAssertEqual(decoded.toolbarClickMode, .directTerminal)
+        XCTAssertEqual(decoded.disabledLauncherIDs, ["terminal"])
+        XCTAssertTrue(decoded.showInMenuBar)
+    }
+}

@@ -1,0 +1,372 @@
+import AppKit
+import Carbon.HIToolbox
+import OpenHereCore
+import SwiftUI
+
+private var globalHotKeyHandlerRef: EventHandlerRef?
+private var globalHotKeyRef: EventHotKeyRef?
+
+private func hotKeyCallback(
+    _ nextHandler: EventHandlerCallRef?,
+    _ event: EventRef?,
+    _ userData: UnsafeMutableRawPointer?
+) -> OSStatus {
+    DispatchQueue.main.async {
+        AppDelegate.shared?.handleGlobalHotKey()
+    }
+    return noErr
+}
+
+@main
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+    static weak var shared: AppDelegate?
+
+    private var statusItem: NSStatusItem?
+    private var settingsWindow: NSWindow?
+    private var newFileWindow: NSWindow?
+    private let settingsViewModel = SettingsViewModel()
+    private var launchedViaURL = false
+
+    static func main() {
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        app.setActivationPolicy(.accessory)
+        app.run()
+    }
+
+    func applicationWillFinishLaunching(_ notification: Notification) {
+        AppDelegate.shared = self
+        NSAppleEventManager.shared().setEventHandler(
+            self,
+            andSelector: #selector(handleURLEvent(_:withReplyEvent:)),
+            forEventClass: AEEventClass(kInternetEventClass),
+            andEventID: AEEventID(kAEGetURL)
+        )
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        let config = ConfigStore.shared.loadConfig()
+        ConfigStore.shared.saveConfig(config)
+        ConfigStore.shared.refreshDetectedLaunchers(config: config)
+
+        applyMenuBarSetting(config)
+        applyGlobalHotKeySetting(config)
+
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(configDidChange),
+            name: .openHereConfigDidChange,
+            object: nil
+        )
+
+        if CommandLine.arguments.contains("--settings") {
+            openSettingsWindow()
+        } else if !launchedViaURL && !config.showInMenuBar {
+            openSettingsWindow()
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        openSettingsWindow()
+        return true
+    }
+
+    func application(_ application: NSApplication, open urls: [URL]) {
+        launchedViaURL = true
+        for url in urls {
+            handleActionURL(url)
+        }
+    }
+
+    @objc private func handleURLEvent(_ event: NSAppleEventDescriptor, withReplyEvent replyEvent: NSAppleEventDescriptor) {
+        guard let urlString = event.paramDescriptor(forKeyword: keyDirectObject)?.stringValue,
+              let url = URL(string: urlString) else { return }
+        launchedViaURL = true
+        handleActionURL(url)
+    }
+
+    private func resolveActionPath(_ rawPath: String, preferDirectory: Bool = false) -> String {
+        guard rawPath == OpenHereConstants.activeFinderSentinel else {
+            return rawPath
+        }
+        if preferDirectory {
+            return FinderBridge.activeFinderDirectory() ?? NSHomeDirectory()
+        }
+        return FinderBridge.activeFinderTargetPath()
+            ?? FinderBridge.activeFinderDirectory()
+            ?? NSHomeDirectory()
+    }
+
+    private func handleActionURL(_ url: URL) {
+        guard let action = OpenHereAction.from(url: url) else { return }
+        switch action {
+        case let .launch(launcherID, path):
+            let resolved = resolveActionPath(path, preferDirectory: false)
+            LauncherExecutor.shared.execute(launcherID: launcherID, targetPath: resolved)
+        case let .newFile(directory):
+            let resolved = resolveActionPath(directory, preferDirectory: true)
+            showNewFileWindow(in: resolved)
+        case let .openParent(directory):
+            let resolved = resolveActionPath(directory, preferDirectory: true)
+            LauncherExecutor.shared.openParentFolder(of: resolved)
+        case let .copyPath(path):
+            let resolved = resolveActionPath(path, preferDirectory: false)
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(resolved, forType: .string)
+        case let .copyName(path):
+            let resolved = resolveActionPath(path, preferDirectory: false)
+            let name = (resolved as NSString).lastPathComponent
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(name, forType: .string)
+        case .openSettings:
+            openSettingsWindow()
+        case .refresh:
+            settingsViewModel.refresh()
+        }
+    }
+
+    @objc private func configDidChange() {
+        let config = ConfigStore.shared.loadConfig()
+        applyMenuBarSetting(config)
+        applyGlobalHotKeySetting(config)
+    }
+
+    // MARK: - Menu Bar
+
+    private func applyMenuBarSetting(_ config: OpenHereConfig) {
+        if config.showInMenuBar {
+            if statusItem == nil {
+                let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+                if let button = item.button {
+                    if let img = Bundle.main.image(forResource: "MenuBarIcon") ?? Bundle.main.image(forResource: "AppIcon") {
+                        img.isTemplate = false
+                        img.size = NSSize(width: 18, height: 18)
+                        button.image = img
+                    } else if let fallback = NSImage(systemSymbolName: "terminal.fill", accessibilityDescription: "OpenHere") {
+                        fallback.isTemplate = true
+                        button.image = fallback
+                    }
+                    button.toolTip = "OpenHere — Open active Finder folder"
+                }
+                let menu = NSMenu()
+                menu.delegate = self
+                item.menu = menu
+                statusItem = item
+            }
+        } else if let item = statusItem {
+            NSStatusBar.system.removeStatusItem(item)
+            statusItem = nil
+        }
+    }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        let config = ConfigStore.shared.loadConfig()
+        let detected = ConfigStore.shared.loadDetectedLaunchers() ?? ConfigStore.shared.refreshDetectedLaunchers(config: config)
+        let activeDir = FinderBridge.activeFinderDirectory() ?? NSHomeDirectory()
+        let displayDir = (activeDir as NSString).abbreviatingWithTildeInPath
+
+        let header = NSMenuItem(title: "Finder: \(displayDir)", action: nil, keyEquivalent: "")
+        header.isEnabled = false
+        menu.addItem(header)
+        menu.addItem(.separator())
+
+        let enabledTerminals = detected.filter { $0.launcher.category == .terminal && config.isLauncherEnabled($0.id) }
+        let enabledEditors = detected.filter { $0.launcher.category == .editor && config.isLauncherEnabled($0.id) }
+        let enabledAgents = detected.filter { $0.launcher.category == .agent && config.isLauncherEnabled($0.id) }
+        let enabledCustom = detected.filter { $0.launcher.category == .custom && config.isLauncherEnabled($0.id) }
+
+        if let defTerm = BuiltinRegistry.effectiveDefaultTerminal(config: config, detected: detected) {
+            let item = makeLaunchMenuItem(
+                title: "Open in \(defTerm.launcher.name)",
+                launcher: defTerm,
+                path: activeDir,
+                keyEquivalent: "t"
+            )
+            menu.addItem(item)
+        }
+
+        if !enabledTerminals.isEmpty {
+            let sub = NSMenu()
+            for term in enabledTerminals {
+                sub.addItem(makeLaunchMenuItem(title: term.launcher.name, launcher: term, path: activeDir))
+            }
+            let parent = NSMenuItem(title: "Open Terminal", action: nil, keyEquivalent: "")
+            parent.image = NSImage(systemSymbolName: "terminal", accessibilityDescription: nil)
+            parent.submenu = sub
+            menu.addItem(parent)
+        }
+
+        if !enabledEditors.isEmpty {
+            let sub = NSMenu()
+            for ed in enabledEditors {
+                sub.addItem(makeLaunchMenuItem(title: ed.launcher.name, launcher: ed, path: activeDir))
+            }
+            let parent = NSMenuItem(title: "Open With Editor", action: nil, keyEquivalent: "")
+            parent.image = NSImage(systemSymbolName: "chevron.left.forwardslash.chevron.right", accessibilityDescription: nil)
+            parent.submenu = sub
+            menu.addItem(parent)
+        }
+
+        if !enabledAgents.isEmpty {
+            let sub = NSMenu()
+            for agent in enabledAgents {
+                sub.addItem(makeLaunchMenuItem(title: agent.launcher.name, launcher: agent, path: activeDir))
+            }
+            let parent = NSMenuItem(title: "Open AI Agent", action: nil, keyEquivalent: "")
+            parent.image = NSImage(systemSymbolName: "sparkles", accessibilityDescription: nil)
+            parent.submenu = sub
+            menu.addItem(parent)
+        }
+
+        if !enabledCustom.isEmpty {
+            menu.addItem(.separator())
+            for custom in enabledCustom {
+                menu.addItem(makeLaunchMenuItem(title: custom.launcher.name, launcher: custom, path: activeDir))
+            }
+        }
+
+        menu.addItem(.separator())
+
+        let newFileItem = NSMenuItem(title: "New File Here…", action: #selector(menuNewFile(_:)), keyEquivalent: "n")
+        newFileItem.target = self
+        newFileItem.representedObject = activeDir
+        newFileItem.image = NSImage(systemSymbolName: "doc.badge.plus", accessibilityDescription: nil)
+        menu.addItem(newFileItem)
+
+        let copyItem = NSMenuItem(title: "Copy Active Folder Path", action: #selector(menuCopyPath(_:)), keyEquivalent: "c")
+        copyItem.target = self
+        copyItem.representedObject = activeDir
+        copyItem.image = NSImage(systemSymbolName: "doc.on.clipboard", accessibilityDescription: nil)
+        menu.addItem(copyItem)
+
+        menu.addItem(.separator())
+
+        let settingsItem = NSMenuItem(title: "Settings…", action: #selector(menuOpenSettings), keyEquivalent: ",")
+        settingsItem.target = self
+        menu.addItem(settingsItem)
+
+        let quitItem = NSMenuItem(title: "Quit OpenHere", action: #selector(menuQuit), keyEquivalent: "q")
+        quitItem.target = self
+        menu.addItem(quitItem)
+    }
+
+    private func makeLaunchMenuItem(
+        title: String,
+        launcher: DetectedLauncher,
+        path: String,
+        keyEquivalent: String = ""
+    ) -> NSMenuItem {
+        let item = NSMenuItem(title: title, action: #selector(menuLaunch(_:)), keyEquivalent: keyEquivalent)
+        item.target = self
+        item.representedObject = [launcher.id, path]
+        if let appPath = launcher.resolvedAppPath {
+            let icon = NSWorkspace.shared.icon(forFile: appPath)
+            icon.size = NSSize(width: 16, height: 16)
+            item.image = icon
+        } else if let sym = launcher.launcher.iconSymbol {
+            item.image = NSImage(systemSymbolName: sym, accessibilityDescription: nil)
+        }
+        return item
+    }
+
+    @objc private func menuLaunch(_ sender: NSMenuItem) {
+        guard let payload = sender.representedObject as? [String], payload.count == 2 else { return }
+        LauncherExecutor.shared.execute(launcherID: payload[0], targetPath: payload[1])
+    }
+
+    @objc private func menuNewFile(_ sender: NSMenuItem) {
+        guard let dir = sender.representedObject as? String else { return }
+        showNewFileWindow(in: dir)
+    }
+
+    @objc private func menuCopyPath(_ sender: NSMenuItem) {
+        guard let path = sender.representedObject as? String else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(path, forType: .string)
+    }
+
+    @objc private func menuOpenSettings() {
+        openSettingsWindow()
+    }
+
+    @objc private func menuQuit() {
+        NSApp.terminate(nil)
+    }
+
+    // MARK: - Global Hotkey (⌥⌘T)
+
+    private func applyGlobalHotKeySetting(_ config: OpenHereConfig) {
+        if let ref = globalHotKeyRef {
+            UnregisterEventHotKey(ref)
+            globalHotKeyRef = nil
+        }
+        guard config.enableGlobalHotkey else { return }
+
+        if globalHotKeyHandlerRef == nil {
+            var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+            InstallEventHandler(
+                GetApplicationEventTarget(),
+                hotKeyCallback,
+                1,
+                &eventType,
+                nil,
+                &globalHotKeyHandlerRef
+            )
+        }
+
+        let hotKeyID = EventHotKeyID(signature: OSType(0x4F504852), id: 1) // 'OPHR'
+        let modifiers = UInt32(optionKey | cmdKey)
+        RegisterEventHotKey(UInt32(kVK_ANSI_T), modifiers, hotKeyID, GetApplicationEventTarget(), 0, &globalHotKeyRef)
+    }
+
+    func handleGlobalHotKey() {
+        let dir = FinderBridge.activeFinderDirectory() ?? NSHomeDirectory()
+        LauncherExecutor.shared.execute(launcherID: "default-terminal", targetPath: dir)
+    }
+
+    // MARK: - Windows
+
+    func openSettingsWindow() {
+        settingsViewModel.refresh()
+        if let existing = settingsWindow {
+            existing.makeKeyAndOrderFront(nil)
+            NSApp.activate(ignoringOtherApps: true)
+            return
+        }
+
+        let view = SettingsView(vm: settingsViewModel)
+        let hosting = NSHostingController(rootView: view)
+        let window = NSWindow(contentViewController: hosting)
+        window.title = "OpenHere Settings"
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        settingsWindow = window
+
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func showNewFileWindow(in directory: String) {
+        let config = ConfigStore.shared.loadConfig()
+        newFileWindow?.close()
+
+        let view = NewFileSheetView(directory: directory, templates: config.newFileTemplates) { [weak self] in
+            self?.newFileWindow?.close()
+            self?.newFileWindow = nil
+        }
+        let hosting = NSHostingController(rootView: view)
+        let panel = NSPanel(contentViewController: hosting)
+        panel.title = "New File"
+        panel.styleMask = [.titled, .closable, .utilityWindow]
+        panel.isFloatingPanel = true
+        panel.level = .floating
+        panel.center()
+        newFileWindow = panel
+
+        panel.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+}

@@ -1,0 +1,309 @@
+import AppKit
+import Foundation
+import OpenHereCore
+
+struct OpenHereCLI {
+    static let lsregister = "/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister"
+    static let installedAppURL = FileManager.default.homeDirectoryForCurrentUser
+        .appendingPathComponent("Applications/OpenHere.app")
+
+    static func run(arguments: [String]) -> Int32 {
+        let args = Array(arguments.dropFirst())
+        guard let subcommand = args.first else {
+            printUsage()
+            return 0
+        }
+
+        switch subcommand {
+        case "help", "-h", "--help":
+            printUsage()
+            return 0
+        case "version", "-v", "--version":
+            print("openhere \(OpenHereConstants.version)")
+            return 0
+        case "list", "ls":
+            return cmdList()
+        case "default":
+            return cmdDefault(Array(args.dropFirst()))
+        case "rex-mode":
+            return cmdRexMode(Array(args.dropFirst()))
+        case "toolbar-mode":
+            return cmdToolbarMode(Array(args.dropFirst()))
+        case "open":
+            return cmdOpen(Array(args.dropFirst()))
+        case "settings":
+            return cmdSettings()
+        case "enable":
+            return cmdEnable(Array(args.dropFirst()))
+        case "disable":
+            return cmdDisable()
+        case "status", "doctor":
+            return cmdDoctor()
+        default:
+            fputs("Unknown command: \(subcommand)\n\n", stderr)
+            printUsage()
+            return 1
+        }
+    }
+
+    static func printUsage() {
+        print("""
+        OpenHere \(OpenHereConstants.version) — Modern macOS Finder launcher for terminals, editors & AI agents
+
+        Usage:
+          openhere enable [app_path]       Register & enable OpenHere Finder extension and launch app
+          openhere disable                 Disable OpenHere Finder extension
+          openhere status | doctor         Check Finder extension, config, and detected tools
+          openhere list                    List all detected terminals, editors, AI agents, and custom launchers
+          openhere default [id|auto]       Show or set the default terminal (e.g. rex, iterm, ghostty, terminal)
+          openhere rex-mode [mode]         Show or set Rex launch mode (app_native | new_session | new_window)
+          openhere toolbar-mode [mode]     Show or set Finder toolbar click mode (direct | menu)
+          openhere open [path] [--with id] Open a folder/file (default: current directory) with a launcher
+          openhere settings                Open the OpenHere Settings window
+          openhere version                 Print version
+        """)
+    }
+
+    static func cmdList() -> Int32 {
+        let config = ConfigStore.shared.loadConfig()
+        let detected = ConfigStore.shared.refreshDetectedLaunchers(config: config)
+        let defTerm = BuiltinRegistry.effectiveDefaultTerminal(config: config, detected: detected)?.id
+
+        func printGroup(_ title: String, _ cat: LauncherCategory) {
+            let items = detected.filter { $0.launcher.category == cat }
+            print("\n\(title) (\(items.count)):")
+            for item in items {
+                let mark = item.id == defTerm ? " [default]" : ""
+                let state = config.isLauncherEnabled(item.id) ? "enabled" : "disabled"
+                let location = item.resolvedAppPath ?? item.resolvedCLIPath ?? item.launcher.commandTemplate ?? ""
+                print("  • \(item.id.padding(toLength: 16, withPad: " ", startingAt: 0)) \(item.launcher.name)\(mark) (\(state)) — \(location)")
+            }
+        }
+
+        printGroup("Terminals", .terminal)
+        printGroup("Editors & IDEs", .editor)
+        printGroup("CLI AI Agents", .agent)
+        if !config.customLaunchers.isEmpty {
+            printGroup("Custom Launchers", .custom)
+        }
+        print("")
+        return 0
+    }
+
+    static func cmdDefault(_ args: [String]) -> Int32 {
+        var config = ConfigStore.shared.loadConfig()
+        let detected = ConfigStore.shared.refreshDetectedLaunchers(config: config)
+
+        guard let target = args.first else {
+            let eff = BuiltinRegistry.effectiveDefaultTerminal(config: config, detected: detected)
+            print("Configured default terminal: \(config.defaultTerminalID ?? "auto")")
+            if let eff {
+                print("Effective default terminal:  \(eff.launcher.name) (\(eff.id))")
+            }
+            return 0
+        }
+
+        if target == "auto" {
+            config.defaultTerminalID = nil
+            ConfigStore.shared.saveConfig(config)
+            print("Default terminal reset to auto.")
+            return 0
+        }
+
+        let terminals = detected.filter { $0.launcher.category == .terminal }
+        guard let matched = terminals.first(where: { $0.id == target || $0.launcher.name.lowercased() == target.lowercased() }) else {
+            fputs("Terminal '\(target)' not found. Installed terminals: \(terminals.map(\.id).joined(separator: ", "))\n", stderr)
+            return 1
+        }
+
+        config.defaultTerminalID = matched.id
+        ConfigStore.shared.saveConfig(config)
+        print("Default terminal set to \(matched.launcher.name) (\(matched.id)).")
+        return 0
+    }
+
+    static func cmdRexMode(_ args: [String]) -> Int32 {
+        var config = ConfigStore.shared.loadConfig()
+        guard let raw = args.first else {
+            print("Current Rex launch mode: \(config.rexLaunchMode.rawValue) (\(config.rexLaunchMode.displayName))")
+            print("Options: app_native, new_session, new_window")
+            return 0
+        }
+        guard let mode = RexLaunchMode(rawValue: raw) else {
+            fputs("Invalid Rex mode '\(raw)'. Choose: app_native, new_session, new_window\n", stderr)
+            return 1
+        }
+        config.rexLaunchMode = mode
+        ConfigStore.shared.saveConfig(config)
+        print("Rex launch mode set to \(mode.rawValue) (\(mode.displayName)).")
+        return 0
+    }
+
+    static func cmdToolbarMode(_ args: [String]) -> Int32 {
+        var config = ConfigStore.shared.loadConfig()
+        guard let raw = args.first else {
+            print("Current toolbar click mode: \(config.toolbarClickMode.rawValue) (\(config.toolbarClickMode.displayName))")
+            print("Options: direct, menu")
+            return 0
+        }
+        guard let mode = ToolbarClickMode(rawValue: raw) else {
+            fputs("Invalid toolbar mode '\(raw)'. Choose: direct, menu\n", stderr)
+            return 1
+        }
+        config.toolbarClickMode = mode
+        ConfigStore.shared.saveConfig(config)
+        print("Toolbar click mode set to \(mode.rawValue) (\(mode.displayName)).")
+        return 0
+    }
+
+    static func cmdOpen(_ args: [String]) -> Int32 {
+        var targetPath = FileManager.default.currentDirectoryPath
+        var launcherID = "default-terminal"
+
+        var i = 0
+        while i < args.count {
+            if (args[i] == "--with" || args[i] == "-w"), i + 1 < args.count {
+                launcherID = args[i + 1]
+                i += 2
+            } else {
+                targetPath = (args[i] as NSString).expandingTildeInPath
+                if !targetPath.hasPrefix("/") {
+                    targetPath = (FileManager.default.currentDirectoryPath as NSString).appendingPathComponent(targetPath)
+                }
+                i += 1
+            }
+        }
+
+        guard let url = OpenHereAction.launch(launcherID: launcherID, path: targetPath).toURL() else {
+            fputs("Failed to build launch URL.\n", stderr)
+            return 1
+        }
+
+        let proc = Process()
+        proc.executableURL = URL(fileURLWithPath: "/usr/bin/open")
+        proc.arguments = [url.absoluteString]
+        do {
+            try proc.run()
+            proc.waitUntilExit()
+            return proc.terminationStatus
+        } catch {
+            fputs("Failed to dispatch open action: \(error.localizedDescription)\n", stderr)
+            return 1
+        }
+    }
+
+    static func cmdSettings() -> Int32 {
+        guard let url = OpenHereAction.openSettings.toURL() else { return 1 }
+        _ = runShell("/usr/bin/open", [url.absoluteString])
+        return 0
+    }
+
+    static func cmdEnable(_ args: [String]) -> Int32 {
+        let appURL: URL
+        if let customPath = args.first {
+            appURL = URL(fileURLWithPath: (customPath as NSString).expandingTildeInPath)
+        } else if FileManager.default.fileExists(atPath: installedAppURL.path) {
+            appURL = installedAppURL
+        } else if FileManager.default.fileExists(atPath: "/Applications/OpenHere.app") {
+            appURL = URL(fileURLWithPath: "/Applications/OpenHere.app")
+        } else {
+            fputs("OpenHere.app not found in ~/Applications or /Applications.\n", stderr)
+            return 1
+        }
+
+        let extPath = appURL.appendingPathComponent("Contents/PlugIns/OpenHereExtension.appex").path
+        guard FileManager.default.fileExists(atPath: extPath) else {
+            fputs("Extension not found at \(extPath)\n", stderr)
+            return 1
+        }
+
+        // Refresh config & detected apps cache before enabling extension
+        let config = ConfigStore.shared.loadConfig()
+        ConfigStore.shared.saveConfig(config)
+        ConfigStore.shared.refreshDetectedLaunchers(config: config)
+
+        _ = runShell("/usr/bin/pkill", ["-f", "OpenHereExtension.appex"])
+        _ = runShell(lsregister, ["-f", appURL.path])
+        _ = runShell("/usr/bin/pluginkit", ["-a", extPath])
+        _ = runShell("/usr/bin/pluginkit", ["-e", "use", "-i", OpenHereConstants.extensionBundleID])
+        _ = runShell("/usr/bin/open", [appURL.path])
+
+        let check = runShellCapture("/usr/bin/pluginkit", ["-m", "-i", OpenHereConstants.extensionBundleID])
+        if check.contains("+") && check.contains(OpenHereConstants.extensionBundleID) {
+            print("OpenHere is enabled! Right-click inside Finder or add OpenHere via View → Customize Toolbar.")
+            return 0
+        } else {
+            print("Registered OpenHere. If it does not appear yet, enable it under:")
+            print("  System Settings → General → Login Items & Extensions → Finder Extensions")
+            return 0
+        }
+    }
+
+    static func cmdDisable() -> Int32 {
+        let extPath = installedAppURL.appendingPathComponent("Contents/PlugIns/OpenHereExtension.appex").path
+        _ = runShell("/usr/bin/pluginkit", ["-e", "ignore", "-i", OpenHereConstants.extensionBundleID])
+        _ = runShell("/usr/bin/pluginkit", ["-r", extPath])
+        _ = runShell("/usr/bin/pkill", ["-f", "OpenHereExtension.appex"])
+        _ = runShell("/usr/bin/pkill", ["-x", "OpenHere"])
+        print("OpenHere Finder extension disabled.")
+        return 0
+    }
+
+    static func cmdDoctor() -> Int32 {
+        let config = ConfigStore.shared.loadConfig()
+        let detected = ConfigStore.shared.refreshDetectedLaunchers(config: config)
+        let plugin = runShellCapture("/usr/bin/pluginkit", ["-m", "-v", "-i", OpenHereConstants.extensionBundleID])
+        let enabled = plugin.contains("+") && plugin.contains(OpenHereConstants.extensionBundleID)
+        let defTerm = BuiltinRegistry.effectiveDefaultTerminal(config: config, detected: detected)
+
+        print("OpenHere Doctor (v\(OpenHereConstants.version))")
+        print("────────────────────────────────────────")
+        print("macOS:              \(ProcessInfo.processInfo.operatingSystemVersionString)")
+        print("Extension enabled:  \(enabled ? "YES (+)" : "NO")")
+        print("Default terminal:   \(defTerm.map { "\($0.launcher.name) (\($0.id))" } ?? "none")")
+        print("Rex launch mode:    \(config.rexLaunchMode.rawValue)")
+        print("Toolbar click mode: \(config.toolbarClickMode.rawValue)")
+        print("Detected terminals: \(detected.filter { $0.launcher.category == .terminal }.map(\.id).joined(separator: ", "))")
+        print("Detected editors:   \(detected.filter { $0.launcher.category == .editor }.map(\.id).joined(separator: ", "))")
+        print("Detected AI agents: \(detected.filter { $0.launcher.category == .agent }.map(\.id).joined(separator: ", "))")
+        print("Custom launchers:   \(config.customLaunchers.count)")
+        if !plugin.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            print("PluginKit record:   \(plugin.trimmingCharacters(in: .whitespacesAndNewlines))")
+        }
+        return enabled ? 0 : 1
+    }
+
+    @discardableResult
+    static func runShell(_ exe: String, _ args: [String]) -> Int32 {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = args
+        p.standardOutput = Pipe()
+        p.standardError = Pipe()
+        do {
+            try p.run()
+            p.waitUntilExit()
+            return p.terminationStatus
+        } catch {
+            return -1
+        }
+    }
+
+    static func runShellCapture(_ exe: String, _ args: [String]) -> String {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: exe)
+        p.arguments = args
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = Pipe()
+        do {
+            try p.run()
+            p.waitUntilExit()
+            return String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8) ?? ""
+        } catch {
+            return ""
+        }
+    }
+}
+
+exit(OpenHereCLI.run(arguments: CommandLine.arguments))
