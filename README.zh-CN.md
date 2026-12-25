@@ -101,7 +101,7 @@ OpenHere 内置完整的 Raycast 扩展（位于 [`raycast-extension/`](raycast-
 - **Raycast 扩展**（内置 5 个命令：**Open Finder Folder With…**、**Open AI Agent Here**、**Open in Default Terminal**、**New File in Finder**、**Configure OpenHere**），完整复用 OpenHere 的配置、真实 `.app` 图标与官方 AI Agent 品牌图标：
   ```bash
   cd raycast-extension
-  npm install && npm run build
+  npm install && npm run dev   # 注册到本地 Raycast（提示 built extension successfully 后按 Ctrl+C 退出即可保留）
   ```
 - **Raycast Quicklinks**（免插件直连）：可直接绑定快捷键或创建 Quicklink：
   - `openhere://launch` — 用默认终端打开当前 Finder 目录

@@ -110,7 +110,7 @@ OpenHere includes a first-party Raycast Extension under [`raycast-extension/`](r
 - **Raycast Extension** (5 commands: **Open Finder Folder With…**, **Open AI Agent Here**, **Open in Default Terminal**, **New File in Finder**, **Configure OpenHere**) — shares the exact same config, native `.app` icons, and official AI agent brand icons with OpenHere.
   ```bash
   cd raycast-extension
-  npm install && npm run build
+  npm install && npm run dev   # Registers in Raycast (you can press Ctrl+C after "built extension successfully")
   ```
 - **Raycast Quicklinks** (zero setup): bind hotkeys or Quicklinks directly to:
   - `openhere://launch` — open default terminal at active Finder folder

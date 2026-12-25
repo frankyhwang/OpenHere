@@ -30,10 +30,12 @@ OpenHere also supports shorthand `openhere://` URLs that automatically target th
 - `openhere://new-file` — Open native New File sheet
 - `openhere://settings` — Open OpenHere Settings
 
-## Local Development
+## Local Installation & Development
 
 ```bash
 cd raycast-extension
 npm install
 npm run dev
 ```
+
+Wait for `ready - built extension successfully` (this registers OpenHere in Raycast), then press `Ctrl+C` — the extension remains installed and usable in Raycast.
